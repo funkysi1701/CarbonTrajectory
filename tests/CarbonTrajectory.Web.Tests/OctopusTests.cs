@@ -106,7 +106,9 @@ public class OctopusTests
                 : Page([Rate(-10, to: change)]);
         }, PricedAccount);
         var row = Assert.Single(await client.Preview(Request(), default));
-        Assert.Equal(new OctopusCoverage("partial", 4, 2, 1486, .20m, true), row.ElectricityCoverage);
+        Assert.Equal(new OctopusCoverage("partial", 4, 2, 1486, .20m, true), row.ElectricityCoverage with { Gaps = null });
+        Assert.Equal(new OctopusGap(start.AddMinutes(30), DateTimeOffset.Parse("2025-03-31T23:00Z")),
+            Assert.Single(row.ElectricityCoverage.Gaps!));
     }
 
     [Fact]
@@ -206,15 +208,63 @@ public class OctopusTests
         var start = DateTimeOffset.Parse("2025-04-30T23:00:00Z");
         var may = Readings(start, 31 * 48, .1m);
         var june = Readings(start.AddDays(31), 30 * 48, .2m);
-        var client = Client(uri => uri.AbsolutePath.Contains("/gas-")
-            ? Page([..may, ..june[1..]]) : Page([..may, ..june]));
+        var client = Client(uri =>
+        {
+            if (uri.Query.Contains("period_from=2025-04-30T23:00:00Z"))
+            {
+                Assert.Contains("period_to=2025-05-31T23:00:00Z", uri.Query);
+                return Page([..may, june[0]]);
+            }
+            Assert.Contains("period_from=2025-05-31T23:00:00Z", uri.Query);
+            return uri.AbsolutePath.Contains("/gas-") ? Page(june[1..]) : Page(june);
+        });
         var rows = await client.Preview(Request("kWh", 6, 2), default);
         Assert.Equal(new DateOnly(2025, 5, 1), rows[0].Month);
         Assert.Equal(148.8m, rows[0].Electricity);
         Assert.Equal(148.8m, rows[0].Gas);
         Assert.Equal(288m, rows[1].Electricity);
         Assert.Null(rows[1].Gas);
-        Assert.Equal(new OctopusCoverage("partial", 287.8m, 1439, 1440), rows[1].GasCoverage);
+        Assert.Equal(new OctopusCoverage("partial", 287.8m, 1439, 1440), rows[1].GasCoverage with { Gaps = null });
+        Assert.Equal(new OctopusGap(start.AddDays(31), start.AddDays(31).AddMinutes(30)),
+            Assert.Single(rows[1].GasCoverage.Gaps!));
+    }
+
+    [Fact]
+    public async Task AnnualImportUsesSinglePageMonthsAndHandlesUnorderedReadings()
+    {
+        var calls = 0;
+        var client = Client(uri =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            var start = DateTimeOffset.Parse(query["period_from"]!);
+            var end = DateTimeOffset.Parse(query["period_to"]!);
+            var slots = (int)((end - start).TotalMinutes / 30);
+            Assert.InRange(slots, 28 * 48, 1490);
+            Assert.Equal("1500", query["page_size"]);
+            Assert.Equal("1", query["page"]);
+            calls++;
+            return Page(Readings(start, slots, .1m).Reverse().ToArray());
+        });
+        var rows = await client.Preview(Request("kWh", 12, 12), default);
+        Assert.Equal(24, calls);
+        Assert.Equal(1752m, rows.Sum(r => r.Electricity));
+        Assert.Equal(1752m, rows.Sum(r => r.Gas));
+        Assert.All(rows, row => Assert.Null(row.ElectricityCoverage.Gaps));
+    }
+
+    [Fact]
+    public async Task GroupsConsecutiveGapsAndDistinguishesRepeatedHour()
+    {
+        var start = DateTimeOffset.Parse("2025-09-30T23:00:00Z");
+        var readings = Readings(start, 1490);
+        var first = DateTimeOffset.Parse("2025-10-26T01:00:00+01:00");
+        var slot = (int)((first - start).TotalMinutes / 30);
+        var client = Client(_ => Page([..readings[..slot], ..readings[(slot + 2)..^1]]));
+        var row = Assert.Single(await client.Preview(Request(month: 10), default));
+        Assert.Equal(1487, row.ElectricityCoverage.Covered);
+        Assert.Collection(row.ElectricityCoverage.Gaps!,
+            gap => Assert.Equal(new OctopusGap(first, first.AddHours(1)), gap),
+            gap => Assert.Equal(new OctopusGap(start.AddMinutes(1489 * 30), start.AddMinutes(1490 * 30)), gap));
     }
 
     [Fact]
@@ -227,7 +277,7 @@ public class OctopusTests
         Assert.Null(row.Electricity);
         Assert.Null(row.Gas);
         Assert.Equal("overlap", row.ElectricityCoverage.Status);
-        Assert.Equal(new OctopusCoverage("partial", 1485, 1485, 1486), row.GasCoverage);
+        Assert.Equal(new OctopusCoverage("partial", 1485, 1485, 1486), row.GasCoverage with { Gaps = null });
     }
 
     [Fact]
@@ -265,8 +315,8 @@ public class OctopusTests
         var start = DateTimeOffset.Parse("2025-03-01T00:00:00Z");
         var client = Client(uri => Page(Readings(start, 2, uri.AbsolutePath.Contains("/gas-") ? .5m : 0)));
         var row = Assert.Single(await client.Preview(Request("m3"), default));
-        Assert.Equal(new OctopusCoverage("partial", 0, 2, 1486), row.ElectricityCoverage);
-        Assert.Equal(new OctopusCoverage("partial", 1.02264m * 39.2m / 3.6m, 2, 1486), row.GasCoverage);
+        Assert.Equal(new OctopusCoverage("partial", 0, 2, 1486), row.ElectricityCoverage with { Gaps = null });
+        Assert.Equal(new OctopusCoverage("partial", 1.02264m * 39.2m / 3.6m, 2, 1486), row.GasCoverage with { Gaps = null });
     }
 
     [Fact]

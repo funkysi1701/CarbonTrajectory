@@ -15,8 +15,9 @@ public sealed class OctopusRequest
     public string PaymentMethod { get; init; } = "DIRECT_DEBIT";
 }
 
+public sealed record OctopusGap(DateTimeOffset From, DateTimeOffset Until);
 public sealed record OctopusCoverage(string Status, decimal? Kwh = null, int Covered = 0, int Expected = 0,
-    decimal? UnitPrice = null, bool Weighted = false);
+    decimal? UnitPrice = null, bool Weighted = false, OctopusGap[]? Gaps = null);
 public sealed record OctopusMonth(DateOnly Month, OctopusCoverage ElectricityCoverage, OctopusCoverage GasCoverage)
 {
     // Older previews automatically select any numeric total. Keep partials out of those fields.
@@ -67,20 +68,19 @@ public sealed partial class OctopusClient(HttpClient http)
             throw new OctopusException("The import needs one current property on your Octopus account.");
 
         var first = request.EndMonth.AddMonths(1 - request.Months);
-        var from = Start(first);
-        var until = Start(request.EndMonth.AddMonths(1));
+        var boundaries = Enumerable.Range(0, request.Months + 1).Select(i => Start(first.AddMonths(i))).ToArray();
         var home = homes[0];
-        var electricity = await ReadMeters(home.ElectricityMeterPoints, "electricity", from, until, token, cancellation);
+        var electricity = await ReadMeters(home.ElectricityMeterPoints, "electricity", boundaries, token, cancellation);
         var gas = request.GasUnit == "skip" ? new MeterData("skipped", []) :
-            await ReadMeters(home.GasMeterPoints, "gas", from, until, token, cancellation);
-        var powerRates = await ReadRates(electricity.Agreements, "electricity", from, until, request.PaymentMethod, cancellation);
-        var gasRates = await ReadRates(gas.Agreements, "gas", from, until, request.PaymentMethod, cancellation);
+            await ReadMeters(home.GasMeterPoints, "gas", boundaries, token, cancellation);
+        var powerRates = await ReadRates(electricity.Agreements, "electricity", boundaries[0], boundaries[^1], request.PaymentMethod, cancellation);
+        var gasRates = await ReadRates(gas.Agreements, "gas", boundaries[0], boundaries[^1], request.PaymentMethod, cancellation);
 
         return Enumerable.Range(0, request.Months).Select(i =>
         {
             var month = first.AddMonths(i);
-            var start = Start(month);
-            var end = Start(month.AddMonths(1));
+            var start = boundaries[i];
+            var end = boundaries[i + 1];
             var power = Total(electricity, start, end, home.MovedInAt, powerRates);
             var usage = Total(gas, start, end, home.MovedInAt, gasRates);
             if (request.GasUnit == "m3")
@@ -90,7 +90,7 @@ public sealed partial class OctopusClient(HttpClient http)
     }
 
     private async Task<MeterData> ReadMeters(Point[]? points, string fuel,
-        DateTimeOffset from, DateTimeOffset until, string token, CancellationToken cancellation)
+        DateTimeOffset[] boundaries, string token, CancellationToken cancellation)
     {
         var imports = points?.Where(p => !p.IsExport).ToArray() ?? [];
         if (imports.Length > 1)
@@ -112,10 +112,21 @@ public sealed partial class OctopusClient(HttpClient http)
             var readings = new List<Reading>();
             foreach (var serial in serials)
             {
-                var path = $"{fuel}-meter-points/{id}/meters/{Uri.EscapeDataString(serial)}/consumption/" +
-                    $"?period_from={from.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&period_to={until.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}" +
-                    $"&order_by=period&page_size=1500{grouping}";
-                readings.AddRange(await ReadPages<Reading>(path, token, cancellation));
+                // A UK month has at most 1,490 half hours. Keep each query on one page
+                // so changes in ordering across requests cannot drop random intervals.
+                // A year of daily totals already fits on one page.
+                var step = grouping == "" ? 1 : boundaries.Length - 1;
+                for (var i = 0; i < boundaries.Length - 1; i += step)
+                {
+                    var from = boundaries[i];
+                    var until = boundaries[i + step];
+                    var path = $"{fuel}-meter-points/{id}/meters/{Uri.EscapeDataString(serial)}/consumption/" +
+                        $"?period_from={from.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&period_to={until.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}" +
+                        $"&page_size=1500{grouping}";
+                    var batch = await ReadPages<Reading>(path, token, cancellation);
+                    // Octopus can include the first interval of the next window.
+                    readings.AddRange(batch.Where(r => r.IntervalStart >= from && r.IntervalStart < until));
+                }
             }
             if (readings.Count > 0)
                 return new(grouping == "" ? "raw" : "daily", readings.OrderBy(r => r.IntervalStart).ToArray(), point.Agreements);
@@ -149,6 +160,7 @@ public sealed partial class OctopusClient(HttpClient http)
         var expected = (int)((end - start).Ticks / halfHour);
         var covered = 0;
         var previousEnd = start;
+        var gaps = new List<OctopusGap>();
         var total = 0m;
         var flatPrice = rates.ConstantPrice(start, end);
         decimal? cost = 0;
@@ -165,6 +177,7 @@ public sealed partial class OctopusClient(HttpClient http)
                 invalid = true;
                 continue;
             }
+            if (from > previousEnd) gaps.Add(new(previousEnd, from));
             previousEnd = until;
             var slots = (int)((until - from).Ticks / halfHour);
             aggregate |= slots > 1;
@@ -174,10 +187,12 @@ public sealed partial class OctopusClient(HttpClient http)
                 cost += value * rates.ConstantPrice(from, until);
         }
         if (covered == 0) return new(invalid ? "invalid" : "empty", UnitPrice: flatPrice);
+        if (previousEnd < end) gaps.Add(new(previousEnd, end));
         // The same monthly conversion factor applies to every m³, so it cancels in the average.
         var price = flatPrice ?? (total > 0 ? cost / total : null);
         var status = covered < expected ? "partial" : aggregate ? "aggregate" : "complete";
-        return new(status, total, covered, expected, price, price.HasValue && flatPrice == null);
+        return new(status, total, covered, expected, price, price.HasValue && flatPrice == null,
+            gaps.Count == 0 ? null : gaps.ToArray());
     }
 
     private async Task<T> Get<T>(string path, string? token, CancellationToken cancellation)

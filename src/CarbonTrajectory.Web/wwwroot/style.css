@@ -573,6 +573,26 @@ dialog:has(#preview) {
 #preview td {
   vertical-align: top;
 }
+#preview .gaps {
+  margin-block: 4px;
+  font-size: 12px;
+  color: var(--green);
+}
+#preview .gaps ul {
+  list-style: none;
+  margin: 5px 0;
+  padding: 0;
+  max-height: 150px;
+  overflow: auto;
+  color: var(--muted);
+}
+#preview .gaps summary {
+  margin: 0;
+}
+#preview .gaps li {
+  padding-block: 4px;
+  border-top: 1px solid var(--stroke);
+}
 #preview th,
 #preview td {
   padding: 10px 5px;

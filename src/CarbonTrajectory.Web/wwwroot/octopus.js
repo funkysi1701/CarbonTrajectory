@@ -60,6 +60,8 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
   );
   const form = dialog.querySelector('#octopus');
   const fields = form.elements;
+  let credentialsChanged = false;
+  fields.account.oninput = fields.apiKey.oninput = () => { credentialsChanged = true; };
   const alert = dialog.querySelector('[role=alert]');
   const forget = form.querySelector('#forget-details');
   fields.gasUnit.onchange = () => {
@@ -130,8 +132,9 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
         throw Error(typeof rows === 'string' ? rows : 'Could not load Octopus readings. Check the local app is running.');
       let warning = '';
       try {
-        if (fields.remember.checked) await saveCredentials(request.account, request.apiKey);
-        else if (!forget.hidden) await forgetCredentials();
+        if (fields.remember.checked) {
+          if (forget.hidden || credentialsChanged) await saveCredentials(request.account, request.apiKey);
+        } else if (!forget.hidden) await forgetCredentials();
       } catch {
         warning = 'Browser storage could not be updated. Any previously saved Octopus details may still be present.';
       }
@@ -146,6 +149,17 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
       button.textContent = 'Preview usage';
     }
   };
+}
+
+const ukTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Europe/London', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZoneName: 'short',
+});
+
+function gapDetails(result) {
+  if (!result.gaps?.length) return '';
+  return `<details class="gaps"><summary>${result.expected - result.covered} missing</summary>
+    <ul>${result.gaps.map(gap =>
+      `<li>${ukTime.format(new Date(gap.from))} to ${ukTime.format(new Date(gap.until))}</li>`).join('')}</ul></details>`;
 }
 
 function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
@@ -190,7 +204,7 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
           £${num(result.unitPrice, 8)}/kWh${result.weighted ? '<small>Weighted</small>' : ''}</label>`;
       if (oldPrice != null) rate += `<small>Saved · £${num(oldPrice, 8)}</small>`;
     }
-    return `<td>${usage}${old == null ? '' : `<small>Saved · ${num(old, 3)} kWh</small>`}${rate}</td>`;
+    return `<td>${usage}${gapDetails(result)}${old == null ? '' : `<small>Saved · ${num(old, 3)} kWh</small>`}${rate}</td>`;
   }
   modal(
     'Review Octopus usage',
@@ -198,7 +212,7 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
       : '<p>No usable readings for this period. Try a different date range or enter the kWh from your bill.</p>'}
     ${prices ? `<p>${payment === 'DIRECT_DEBIT' ? 'Direct Debit' : 'Non-Direct Debit'} rates include VAT and exclude standing charges. Weighted rates use the matching readings. Check against your bill for discounts or smart charging.</p>` : ''}
     ${results.some(r => r.status === 'empty') ? '<p>For “No readings”, check the dates and meter reading frequency in your Octopus account. We also request daily totals when a supply returns no data for the period.</p>' : ''}
-    ${gaps ? '<p><b>Partial</b> shows the half-hours covered. These totals exclude gaps and can understate usage.</p>' : ''}
+    ${gaps ? '<p><b>Partial</b> shows the half-hours covered. Expand the missing count to see gaps in UK time. Totals exclude those periods.</p>' : ''}
     ${aggregates ? '<p><b>Unverified</b> totals come from longer intervals. Check them against your bill before saving.</p>' : ''}
     ${cv && available ? `<p>Gas is estimated using ${cv} MJ/m³.</p>` : ''}
     <form id="preview">

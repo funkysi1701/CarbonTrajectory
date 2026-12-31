@@ -32,7 +32,8 @@ The [Octopus consumption API](https://docs.octopus.energy/rest/guides/endpoints/
 
 The import requires one current property and at most one import supply per selected fuel. It ignores electricity exports and checks each UK calendar month separately for each fuel.
 
-- **Partial** shows how many half-hours are covered. The kWh reflect only readings received. Gaps can make usage and emissions look lower.
+- **Partial** shows how many half-hours are covered. Expand the missing count in the preview for the start and end of each gap in UK time. The kWh reflect only usable readings. Gaps can make usage and emissions look lower.
+- The importer requests individual UK months so a full month fits on one page even in October. If an older import showed partial months, preview them again and tick the corrected kWh and rates to replace the saved figures.
 - **Unverified** means longer intervals cover the month, but the underlying half-hourly data cannot be checked. If no readings come back for the entire period, the app tries the API's daily grouping for that supply.
 - You can tick individual partial or unverified figures to save them. They are flagged in the ledger and excluded from savings comparisons until you replace them with complete readings or correct the kWh manually.
 - **No readings** means no data for that fuel and month. Check your dates and [Octopus meter reading frequency](https://octopus.energy/blog/track-my-energy-use/). **Conflicting readings** indicates overlapping intervals. Neither case is treated as zero.
@@ -58,6 +59,7 @@ Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 
 - Use billed kWh and decimal pounds per unit. Leave unknown values blank. Explicit zeroes count as recorded usage.
 - For a single petrol car, fuel takes priority. Mileage alone uses an average petrol car and leaves fuel cost unknown. Mark fuel purchases when receipts stand in for consumption.
 - Select a category to inspect the factors. The chart covers recorded categories only. Gaps indicate missing months. Different months can have different coverage.
+- The change versus last month compares categories with complete readings in both months. If either month lacks driving data, the comparison uses the shared energy categories. The tracked total still includes everything recorded for the selected month. If the previous total was zero, the change is shown in kg.
 - In **Scenarios**, compare percentage reductions and change the £500 budget. The calculation uses a rolling year when all selected categories have 12 consecutive months. Otherwise it shows one month. Simple payback assumes the same average net savings continue.
 - Save an option to set a target against the selected month's physical usage. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
 

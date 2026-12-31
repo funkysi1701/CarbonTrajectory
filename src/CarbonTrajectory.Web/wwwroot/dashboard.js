@@ -27,9 +27,27 @@ const comparable = (s, prev) =>
   s.lines.length === prev.lines.length && s.lines.every((l) => find(prev, l.category));
 
 function difference(value, previous) {
-  if (!previous) return '';
-  const pct = ((value - previous) / previous) * 100;
-  return `<span class="delta ${pct > 0 ? 'up' : ''}">${pct ? icon(pct < 0 ? 'fall' : 'rise', 14) : ''} ${num(Math.abs(pct))}%</span>`;
+  const delta = value - previous;
+  const amount = previous === 0 ? kg(value) + ' kg' : num(Math.abs(delta / previous) * 100) + '%';
+  const direction = delta > 0 ? 'Increase' : delta < 0 ? 'Decrease' : 'No change';
+  return `<span class="delta ${delta > 0 ? 'up' : ''}" aria-label="${direction} · ${amount}">${delta ? icon(delta < 0 ? 'fall' : 'rise', 14) : ''} ${amount}</span>`;
+}
+
+function monthComparison(current, previous) {
+  const changes = new Map();
+  let now = 0, before = 0;
+  for (const line of current.lines) {
+    const prior = find(previous, line.category);
+    if (!prior || prior.coverage || line.coverage) continue;
+    changes.set(line.category, difference(line.kg, prior.kg));
+    now += line.kg;
+    before += prior.kg;
+  }
+  if (!changes.size) return { changes };
+  const [first, second] = changes.keys();
+  const scope = changes.size === categories.length ? '' :
+    names[first] + (second ? ' and ' + second : '') + ' only';
+  return { changes, total: difference(now, before), scope };
 }
 
 function chart(series) {
@@ -104,11 +122,14 @@ export function dashboard(s, history, range) {
     const date = shift(end, i - range + 1);
     return { date, data: history.get(date) };
   });
-  const compare = comparable(s, prev) && prev.kg > 0;
+  const { changes, total, scope } = monthComparison(s, prev);
+  const monthly = total
+    ? `${total} vs last month${scope ? ` · ${scope}` : ''}`
+    : prev ? 'No matching complete categories last month' : s.lines.length + ' of 3 categories recorded';
   return `<div class="panels"><section class="card trend">
       <div class="row"><h2>Emissions trend</h2><div class="tabs">${[6, 12].map((n) => `<button data-do="range" data-value="${n}" aria-pressed="${range === n}">${n}M</button>`).join('')}</div></div>
       <div class="big">${kg(s.kg)} <span>kg CO₂e</span></div>
-      <div class="comparison">${compare ? difference(s.kg, prev.kg) + ' vs last month' : s.lines.length + ' of 3 categories recorded'}${comparable(s, year) && year.kg > 0 ? difference(s.kg, year.kg) + ' vs last year' : ''}</div>
+      <div class="comparison">${monthly}${comparable(s, year) && year.kg > 0 ? difference(s.kg, year.kg) + ' vs last year' : ''}</div>
       ${chart(series)}
     </section>${breakdown(s)}</div>
     <section class="card statement">
@@ -119,10 +140,10 @@ export function dashboard(s, history, range) {
           const l = find(s, c);
           return `<tr><td><button class="detail" data-do="${l ? 'about' : 'edit'}">${symbol(c)}<span>${names[c]}${l?.estimated ? '<small>Estimated</small>' : ''}${l?.coverage ? `<small>${coverageLabel(l.coverage)}</small>` : ''}</span></button></td>
          <td>${l ? num(l.quantity, 3) + ' ' + l.unit : '—'}</td><td>${money(l?.cost)}</td>
-         <td>${l ? kg(l.kg) + ' kg' : '—'}</td><td class="change">${(l && !l.coverage && !find(prev, c)?.coverage && difference(l.kg, find(prev, c)?.kg)) || '—'}</td></tr>`;
+         <td>${l ? kg(l.kg) + ' kg' : '—'}</td><td class="change">${changes.get(c) ?? '—'}</td></tr>`;
         })
         .join('')}</tbody>
-      <tfoot><tr><td>Tracked total</td><td></td><td>${money(s.cost)}</td><td>${kg(s.kg)} kg</td><td class="change">${compare ? difference(s.kg, prev.kg) : '—'}</td></tr></tfoot>
+      <tfoot><tr><td>Tracked total</td><td></td><td>${money(s.cost)}</td><td>${kg(s.kg)} kg</td><td class="change">${total ?? '—'}${scope ? `<small>${scope}</small>` : ''}</td></tr></tfoot>
       </table>
       ${s.cost == null || s.lines.length < 3 ? '<p class="hint">Only recorded categories are included. A dash means usage or price data is missing.</p>' : ''}
     </section>`;
