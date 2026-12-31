@@ -7,13 +7,15 @@ namespace CarbonTrajectory.Web.Tests;
 
 public class OctopusTests
 {
-    private static OctopusRequest Request(string gasUnit = "skip", int month = 3, int months = 1) => new()
+    private static OctopusRequest Request(string gasUnit = "skip", int month = 3, int months = 1,
+        string payment = "DIRECT_DEBIT") => new()
     {
         Account = "A-TEST",
         ApiKey = "fake",
         EndMonth = new DateOnly(2025, month, 1),
         Months = months,
         GasUnit = gasUnit,
+        PaymentMethod = payment,
         CalorificValue = gasUnit == "m3" ? 39.2m : null
     };
 
@@ -38,23 +40,130 @@ public class OctopusTests
     private static HttpResponseMessage Page(object[] results, string? next = null) =>
         new(HttpStatusCode.OK) { Content = JsonContent.Create(new { results, next }) };
 
-    private sealed class Handler(Func<Uri, HttpResponseMessage> respond) : HttpMessageHandler
+    private const string PricedAccount = """
+        {"properties":[{"electricity_meter_points":[
+          {"mpan":"123","meters":[{"serial_number":"E1"}],"agreements":[
+            {"tariff_code":"E-1R-VAR-22-11-01-A","valid_from":"2024-04-01T00:00:00Z","valid_to":null}]}],
+          "gas_meter_points":[
+          {"mprn":"789","meters":[{"serial_number":"G1"}],"agreements":[
+            {"tariff_code":"G-1R-TRACKER-A","valid_from":"2024-05-01T00:00:00Z","valid_to":null}]}]}]}
+        """;
+
+    private static object Rate(decimal pence, string? method = null, string from = "2024-01-01T00:00:00Z",
+        string? to = null) => new { value_inc_vat = pence, payment_method = method, valid_from = from, valid_to = to };
+
+    private sealed class Handler(Func<Uri, HttpResponseMessage> respond, string account) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage message, CancellationToken cancellation)
         {
-            Assert.Equal("Basic ZmFrZTo=", message.Headers.Authorization?.ToString());
             var uri = message.RequestUri!;
             Assert.Equal("octopus.test", uri.Host);
             Assert.DoesNotContain("fake", uri.ToString());
+            if (uri.AbsolutePath.StartsWith("/v1/products/"))
+                Assert.Null(message.Headers.Authorization);
+            else
+                Assert.Equal("Basic ZmFrZTo=", message.Headers.Authorization?.ToString());
             if (uri.AbsolutePath == "/v1/accounts/A-TEST/")
-                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(Account) });
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(account) });
             Assert.DoesNotContain("E2", uri.AbsolutePath);
             return Task.FromResult(respond(uri));
         }
     }
 
-    private static OctopusClient Client(Func<Uri, HttpResponseMessage> respond) =>
-        new(new HttpClient(new Handler(respond)) { BaseAddress = new Uri("https://octopus.test/v1/") });
+    private static OctopusClient Client(Func<Uri, HttpResponseMessage> respond, string account = Account) =>
+        new(new HttpClient(new Handler(respond, account)) { BaseAddress = new Uri("https://octopus.test/v1/") });
+
+    [Theory]
+    [InlineData("DIRECT_DEBIT")]
+    [InlineData("NON_DIRECT_DEBIT")]
+    public async Task UsesVatInclusivePoundsForPaymentMethodAndGas(string method)
+    {
+        var client = Client(uri => uri.AbsolutePath switch
+        {
+            "/v1/products/VAR-22-11-01/electricity-tariffs/E-1R-VAR-22-11-01-A/standard-unit-rates/" =>
+                Page([Rate(25.57485m, "DIRECT_DEBIT"), Rate(26.315625m, "NON_DIRECT_DEBIT")]),
+            "/v1/products/TRACKER/gas-tariffs/G-1R-TRACKER-A/standard-unit-rates/" => Page([Rate(6.25968m)]),
+            _ => Page(Readings(DateTimeOffset.Parse("2025-03-01T00:00:00Z"), 1486))
+        }, PricedAccount);
+        var row = Assert.Single(await client.Preview(Request("m3", payment: method), default));
+        Assert.Equal(method == "DIRECT_DEBIT" ? .2557485m : .26315625m, row.ElectricityCoverage.UnitPrice);
+        Assert.Equal(.0625968m, row.GasCoverage.UnitPrice);
+        Assert.False(row.GasCoverage.Weighted);
+    }
+
+    [Fact]
+    public async Task WeightsVariablePricesByConsumptionAcrossPagesIncludingNegativeSlots()
+    {
+        const string change = "2025-03-01T00:30:00Z";
+        var start = DateTimeOffset.Parse(change);
+        var client = Client(uri =>
+        {
+            if (uri.AbsolutePath.EndsWith("/consumption/"))
+                return Page([..Readings(start.AddMinutes(-30), 1, 1), ..Readings(start, 1, 3)]);
+            Assert.DoesNotContain("order_by", uri.Query);
+            return uri.Query.Contains("&page=1")
+                ? Page([Rate(30, from: change)], "https://untrusted.test/")
+                : Page([Rate(-10, to: change)]);
+        }, PricedAccount);
+        var row = Assert.Single(await client.Preview(Request(), default));
+        Assert.Equal(new OctopusCoverage("partial", 4, 2, 1486, .20m, true), row.ElectricityCoverage);
+    }
+
+    [Fact]
+    public async Task ClipsPublishedPricesToAgreementDatesAndHonoursZeroRate()
+    {
+        var account = PricedAccount.Replace("\"valid_to\":null", """
+            "valid_to":"2025-03-16T00:00:00Z"},
+            {"tariff_code":"E-1R-NEW-A","valid_from":"2025-03-16T00:00:00Z","valid_to":null
+            """);
+        var client = Client(uri => uri.AbsolutePath.EndsWith("/consumption/")
+            ? Page(Readings(DateTimeOffset.Parse("2025-03-15T23:30:00Z"), 2))
+            : Page([Rate(uri.AbsolutePath.Contains("/NEW/") ? 0 : 40)]), account);
+        var result = await client.Preview(Request(month: 4, months: 2), default);
+        Assert.Equal(.20m, result[0].ElectricityCoverage.UnitPrice);
+        Assert.Equal("empty", result[1].ElectricityCoverage.Status);
+        Assert.Equal(0m, result[1].ElectricityCoverage.UnitPrice);
+    }
+
+    [Theory]
+    [InlineData("failure")]
+    [InlineData("gap")]
+    [InlineData("conflict")]
+    [InlineData("split")]
+    public async Task KeepsUsageWhenNoReliableRateIsAvailable(string problem)
+    {
+        const string change = "2025-03-01T00:30:00Z";
+        var client = Client(uri =>
+        {
+            if (uri.AbsolutePath.EndsWith("/consumption/"))
+                return Page([new { consumption = 12, interval_start = "2025-03-01T00:00:00Z",
+                    interval_end = "2025-03-02T00:00:00Z" }]);
+            return problem switch
+            {
+                "failure" => new(HttpStatusCode.NotFound),
+                "gap" => Page([Rate(25, to: change)]),
+                "conflict" => Page([Rate(25), Rate(30)]),
+                _ => Page([Rate(25, to: change), Rate(30, from: change)])
+            };
+        }, PricedAccount);
+        var row = Assert.Single(await client.Preview(Request(), default));
+        Assert.Equal(12m, row.ElectricityCoverage.Kwh);
+        Assert.Null(row.ElectricityCoverage.UnitPrice);
+    }
+
+    [Theory]
+    [InlineData("skip", "E-1R-")]
+    [InlineData("DIRECT_DEBIT", "E-2R-")]
+    public async Task DoesNotFetchSkippedOrDualRegisterPrices(string payment, string prefix)
+    {
+        var client = Client(uri =>
+        {
+            Assert.EndsWith("/consumption/", uri.AbsolutePath);
+            return Page(Readings(DateTimeOffset.Parse("2025-03-01T00:00:00Z"), 1));
+        }, PricedAccount.Replace("E-1R-", prefix));
+        var row = Assert.Single(await client.Preview(Request(payment: payment), default));
+        Assert.Null(row.ElectricityCoverage.UnitPrice);
+    }
 
     [Theory]
     [InlineData(3, "2025-03-01T00:00:00Z", "2025-03-31T23:00:00Z", 1486)]

@@ -19,8 +19,14 @@ Data stays in browser local storage for this site and browser profile. Clearing 
 ## Import Octopus Energy usage
 
 1. Open **Ledger → Import from Octopus** on localhost. Have your Octopus account number and an API key from [Developer settings](https://octopus.energy/dashboard/developer/) ready. Enter them only in the local app.
-2. Pick the last completed month to include and a period of 1, 3, 6 or 12 months. Choose the gas meter type or skip gas if unsure.
-3. Select **Preview usage**. Check the kWh against a bill, then **Save selected**. Only complete readings for blank fields are ticked initially. You can replace individual saved readings. The import always goes into **My household** and preserves prices, driving records and plans. Add prices through **Edit usage**.
+2. Pick the last completed month and a period of 1, 3, 6 or 12 months. Choose **Direct Debit** (the default), **Non-Direct Debit** or **Skip prices**. Pick the payment method that applied during that period. Choose the gas meter type or skip gas if unsure.
+3. Select **Preview usage**. Check kWh and £/kWh against a bill, then **Save selected**. Readings and rates have separate tick boxes. To add missing rates to earlier imports, repeat the import for those months and leave saved readings unticked. Saved values are replaced only when selected. The import goes into **My household** and preserves driving records and plans.
+
+The app matches each supply's tariff agreements to [Octopus historical unit rates](https://docs.octopus.energy/rest/guides/endpoints/#price-endpoints). It divides VAT-inclusive pence by 100 to get £/kWh. Standing charges are excluded. A single price covering the whole month can be applied to existing usage even if meter readings are missing.
+
+When rates change, **Weighted** means the sum of consumption times the applicable price for each interval, divided by total consumption. For example, 1 kWh at 10p and 3 kWh at 30p give £0.25/kWh. The rate applies to the matching readings only. Costs can differ from bills due to rounding, discounts or extra smart charging periods.
+
+**Rate unavailable** means the published data could not establish a price. This includes Economy 7 dual registers, conflicting rates and daily readings spanning multiple prices. Usage can still be imported. Set or correct £/kWh in **Edit usage**.
 
 The [Octopus consumption API](https://docs.octopus.energy/rest/guides/endpoints/) reports electricity and SMETS1 gas in kWh. For SMETS2 gas it reports m³. Enter the calorific value from your bill in MJ/m³. The app estimates gas kWh for the selected period using m³ × 1.02264 × calorific value ÷ 3.6, following the [Octopus billing example](https://octopus.energy/documents/2634/Annotated_Statement_rebranded.pdf). This value can vary between bills. Replace estimates with billed kWh when available.
 
@@ -31,7 +37,9 @@ The import requires one current property and at most one import supply per selec
 - You can tick individual partial or unverified figures to save them. They are flagged in the ledger and excluded from savings comparisons until you replace them with complete readings or correct the kWh manually.
 - **No readings** means no data for that fuel and month. Check your dates and [Octopus meter reading frequency](https://octopus.energy/blog/track-my-energy-use/). **Conflicting readings** indicates overlapping intervals. Neither case is treated as zero.
 
-Each preview sends the account number and key to the local server, which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The app does not save credentials or raw readings. Repeat the import when you want to add another month.
+**Remember my Octopus details in this browser** is on by default. After a successful preview, the next import fills in your account number and masked API key. Choose **Forget details** to remove both immediately without affecting household records. Unticking the option removes any saved details after the next successful preview.
+
+Use this only in a trusted browser profile. The app stores the encrypted details and a non-exportable browser key together in IndexedDB, separately from household records. Anyone using this browser profile or code running on this site can reuse the credentials. Each preview sends them to the local server, which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The server does not save credentials or raw readings.
 
 ## Build and test
 

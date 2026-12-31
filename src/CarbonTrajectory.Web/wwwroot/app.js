@@ -122,7 +122,7 @@ function edit(date, sample) {
   const existing = load(sample).entries.find((e) => e.month === date);
   const entry = existing || {};
   const field = (label, name, unit, price = false) =>
-    `<label>${label}<span class="input"><input type="number" name="${name}" min="0" max="${price ? 10000 : 1000000}" step="any" placeholder="—" value="${entry[name] ?? ''}"><span>${unit}</span></span></label>`;
+    `<label>${label}<span class="input"><input type="number" name="${name}" min="${name === 'electricityPrice' ? -10000 : 0}" max="${price ? 10000 : 1000000}" step="any" placeholder="—" value="${entry[name] ?? ''}"><span>${unit}</span></span></label>`;
   modal(
     existing ? 'Edit usage' : 'Add usage',
     `
@@ -162,7 +162,7 @@ function about() {
               (
                 l,
               ) => `<p><b>${names[l.category]}</b><br>${num(l.quantity, 6)} ${l.unit} × ${l.factor} = ${kg(l.kg)} kg CO₂e
-       ${l.unitPrice != null ? `<br>£${l.unitPrice} per unit · ${money(l.cost)}` : ''}</p>`,
+       ${l.unitPrice != null ? `<br>£${num(l.unitPrice, 8)}/${l.unit === 'kWh' ? 'kWh' : 'litre'} · ${money(l.cost)}` : ''}</p>`,
             )
             .join('')
         : ''
@@ -215,7 +215,7 @@ document.addEventListener('click', async (e) => {
         edit(page === 'ledger' ? now : month, false);
         break;
       case 'octopus':
-        importOctopus(dialog, modal, () => load(false), async (data, date) => {
+        await importOctopus(dialog, modal, () => load(false), async (data, date) => {
           await refresh(false, data, date);
           notice('Octopus usage saved to My household');
         });

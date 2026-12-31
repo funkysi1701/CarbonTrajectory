@@ -29,8 +29,9 @@ public sealed record Statement(Usage Usage, Factors Factors, Line[] Lines)
         if (input.Month.Day != 1 || input.Month.Year < 1900)
             throw new ArgumentException("Use the first day of the statement month.");
         decimal?[] quantities = [input.Electricity, input.Gas, input.Petrol, input.Miles];
-        decimal?[] prices = [input.ElectricityPrice, input.GasPrice, input.PetrolPrice];
-        if (quantities.Any(x => x is < 0 or > 1000000) || prices.Any(x => x is < 0 or > 10000))
+        // Time-of-use electricity tariffs can pay the customer to consume.
+        if (quantities.Any(x => x is < 0 or > 1000000) || input.ElectricityPrice is < -10000 or > 10000 ||
+            input.GasPrice is < 0 or > 10000 || input.PetrolPrice is < 0 or > 10000)
             throw new ArgumentException("Check that usage and prices are in range.");
         if (quantities.All(x => x is null))
             throw new ArgumentException("Enter at least one usage figure.");

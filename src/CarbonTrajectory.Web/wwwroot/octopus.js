@@ -1,4 +1,5 @@
 import { coverageLabel, dateLabel, num, shift } from './dashboard.js';
+import { forgetCredentials, loadCredentials, saveCredentials } from './octopus-credentials.js';
 
 // Keep the source through price or driving edits, but clear it on a manual correction.
 export function keepSources(entry, previous) {
@@ -13,7 +14,7 @@ export function keepSources(entry, previous) {
   }
 }
 
-export function importOctopus(dialog, modal, loadHome, saveHome) {
+export async function importOctopus(dialog, modal, loadHome, saveHome) {
   if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
     modal('Import from Octopus', '<p>Open Carbon Trajectory on localhost to import usage.</p>');
     return;
@@ -22,17 +23,27 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
   const last = shift(today.slice(0, 7) + '-01', -1).slice(0, 7);
   modal(
     'Import from Octopus',
-    `<p>Preview smart meter readings for <b>My household</b>. Get your API key from
-      <a class="link" href="https://octopus.energy/dashboard/developer/" target="_blank" rel="noreferrer">Octopus developer settings ↗</a>.
-      This app uses your details for this request only.</p>
+    `<p>Preview smart meter readings and rates for <b>My household</b>. Get your API key from
+      <a class="link" href="https://octopus.energy/dashboard/developer/" target="_blank" rel="noreferrer">Octopus developer settings ↗</a>.</p>
     <form id="octopus" method="post" autocomplete="off">
       <div class="fields">
         <label>Account number<input name="account" required maxlength="64" placeholder="A-12345678"></label>
         <label>API key<input type="password" name="apiKey" required maxlength="512" autocomplete="off"></label>
+      </div>
+      <label class="check"><input name="remember" type="checkbox" checked> Remember my Octopus details in this browser</label>
+      <small>Anyone using this browser profile can reuse saved details.
+        <span id="forget-details" hidden><button class="link" type="button">Forget details</button></span>
+      </small>
+      <div class="fields">
         <label>Last month<input type="month" name="endMonth" required min="2000-01" max="${last}" value="${last}"></label>
         <label>Period<select name="months">${[1, 3, 6, 12].map(n =>
           `<option value="${n}" ${n === 12 ? 'selected' : ''}>${n} month${n === 1 ? '' : 's'}</option>`).join('')}</select></label>
       </div>
+      <label>Unit prices<select name="paymentMethod">
+        <option value="DIRECT_DEBIT">Direct Debit</option>
+        <option value="NON_DIRECT_DEBIT">Non-Direct Debit</option>
+        <option value="skip">Skip prices</option>
+      </select></label>
       <label>Gas readings from Octopus<select name="gasUnit" required>
         <option value="">Choose your gas meter type</option>
         <option value="m3">SMETS2 · cubic metres (m³)</option>
@@ -49,6 +60,8 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
   );
   const form = dialog.querySelector('#octopus');
   const fields = form.elements;
+  const alert = dialog.querySelector('[role=alert]');
+  const forget = form.querySelector('#forget-details');
   fields.gasUnit.onchange = () => {
     fields.cv.disabled = fields.gasUnit.value !== 'm3';
     form.querySelector('#conversion').hidden = fields.cv.disabled;
@@ -58,11 +71,41 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
     controller.abort();
     form.reset();
   }, { once: true });
+  form.inert = true;
+  try {
+    const saved = await loadCredentials();
+    if (!dialog.open || !form.isConnected) return;
+    if (saved) {
+      fields.account.value = saved.account;
+      fields.apiKey.value = saved.apiKey;
+      forget.hidden = false;
+    }
+  } catch {
+    fields.remember.checked = false;
+    forget.hidden = false;
+    alert.textContent = 'Could not read saved Octopus details. You can still enter them manually.';
+  } finally {
+    form.inert = false;
+  }
+  forget.querySelector('button').onclick = async () => {
+    form.inert = true;
+    try {
+      await forgetCredentials();
+      fields.account.value = fields.apiKey.value = '';
+      fields.remember.checked = false;
+      forget.hidden = true;
+      alert.textContent = '';
+    } catch {
+      alert.textContent = 'Could not remove saved Octopus details. Check browser storage permissions.';
+    } finally {
+      form.inert = false;
+      fields.account.focus();
+    }
+  };
   form.onsubmit = async (event) => {
     event.preventDefault();
     event.stopPropagation();
     const button = form.querySelector('.primary');
-    const alert = dialog.querySelector('[role=alert]');
     alert.textContent = '';
     const request = {
       account: fields.account.value.trim().toUpperCase(),
@@ -70,10 +113,10 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
       months: Number(fields.months.value),
       endMonth: fields.endMonth.value + '-01',
       gasUnit: fields.gasUnit.value,
+      paymentMethod: fields.paymentMethod.value,
       calorificValue: fields.cv.disabled ? null : fields.cv.valueAsNumber,
     };
-    fields.apiKey.value = '';
-    const controls = form.querySelectorAll('input:enabled, select, .primary');
+    const controls = form.querySelectorAll('input:enabled, select, .primary, #forget-details button');
     controls.forEach(control => { control.disabled = true; });
     button.textContent = 'Fetching readings…';
     try {
@@ -85,7 +128,17 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
       if (!dialog.open || !form.isConnected) return;
       if (!response.ok || !Array.isArray(rows))
         throw Error(typeof rows === 'string' ? rows : 'Could not load Octopus readings. Check the local app is running.');
-      preview(dialog, modal, rows, request.calorificValue, loadHome, saveHome);
+      let warning = '';
+      try {
+        if (fields.remember.checked) await saveCredentials(request.account, request.apiKey);
+        else if (!forget.hidden) await forgetCredentials();
+      } catch {
+        warning = 'Browser storage could not be updated. Any previously saved Octopus details may still be present.';
+      }
+      if (!dialog.open || !form.isConnected) return;
+      fields.account.value = fields.apiKey.value = '';
+      preview(dialog, modal, rows, request.calorificValue, request.paymentMethod, loadHome, saveHome);
+      if (warning) dialog.querySelector('[role=alert]').textContent = warning;
     } catch (error) {
       if (!controller.signal.aborted) alert.textContent = error.message;
     } finally {
@@ -95,7 +148,7 @@ export function importOctopus(dialog, modal, loadHome, saveHome) {
   };
 }
 
-function preview(dialog, modal, rows, cv, loadHome, saveHome) {
+function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
   const home = loadHome();
   const entries = new Map(home.entries.map(e => [e.month, e]));
   const reasons = {
@@ -108,41 +161,86 @@ function preview(dialog, modal, rows, cv, loadHome, saveHome) {
   };
   const fuels = ['electricity', 'gas'];
   const results = rows.flatMap(row => fuels.map(fuel => row[fuel + 'Coverage']));
-  const available = results.some(result => result.kwh != null);
+  const prices = payment !== 'skip';
+  const available = rows.some(row => fuels.some(fuel => {
+    const result = row[fuel + 'Coverage'];
+    return result.kwh != null || (result.unitPrice != null && entries.get(row.month)?.[fuel] != null);
+  }));
   const gaps = results.some(result => result.status === 'partial');
   const aggregates = results.some(result => result.status === 'aggregate');
   function cell(row, fuel) {
     const result = row[fuel + 'Coverage'];
-    if (result.kwh == null) return `<td><small>${reasons[result.status]}</small></td>`;
-    const old = entries.get(row.month)?.[fuel];
+    const saved = entries.get(row.month);
+    const old = saved?.[fuel];
+    const oldPrice = saved?.[fuel + 'Price'];
     const complete = result.status === 'complete';
-    const detail = complete ? 'Complete' : coverageLabel(result);
-    return `<td><label><input type="checkbox" name="${row.month}-${fuel}" ${old == null && complete ? 'checked' : ''}
-      aria-label="${dateLabel(row.month)} ${fuel} · ${detail}"> ${num(result.kwh, 3)}
-      <small>${detail}</small>
-      ${old == null ? '' : `<small>Saved · ${num(old, 3)}</small>`}</label></td>`;
+    const detail = result.kwh == null ? reasons[result.status] : complete ? 'Complete' : coverageLabel(result);
+    const id = row.month + '-' + fuel;
+    const title = dateLabel(row.month) + ' ' + fuel;
+    const usage = result.kwh == null ? `<small>${detail}</small>` :
+      `<label><input type="checkbox" name="${id}" ${old == null && complete ? 'checked' : ''}
+        aria-label="${title} · ${detail}"> ${num(result.kwh, 3)} kWh<small>${detail}</small></label>`;
+    let rate = '';
+    if (prices && !['skipped', 'noMeter', 'beforeMove'].includes(result.status)) {
+      const applicable = old != null && (!result.weighted || old === result.kwh);
+      const selected = oldPrice == null && (applicable || (old == null && complete));
+      rate = result.unitPrice == null ? '<small>Rate unavailable</small>' :
+        `<label class="rate"><input type="checkbox" name="${id}Price" aria-label="${title} rate"
+          ${selected ? 'checked' : ''} ${applicable ? '' : 'data-needs-usage'}>
+          £${num(result.unitPrice, 8)}/kWh${result.weighted ? '<small>Weighted</small>' : ''}</label>`;
+      if (oldPrice != null) rate += `<small>Saved · £${num(oldPrice, 8)}</small>`;
+    }
+    return `<td>${usage}${old == null ? '' : `<small>Saved · ${num(old, 3)} kWh</small>`}${rate}</td>`;
   }
   modal(
     'Review Octopus usage',
-    `${available ? '<p>Save ticked readings to <b>My household</b>. Only complete readings for empty fields are preselected. Tick a saved value to replace it.</p>'
+    `${available ? '<p>Save ticked values to <b>My household</b>. Select all includes replacements for saved values and any partial or unverified readings.</p>'
       : '<p>No usable readings for this period. Try a different date range or enter the kWh from your bill.</p>'}
+    ${prices ? `<p>${payment === 'DIRECT_DEBIT' ? 'Direct Debit' : 'Non-Direct Debit'} rates include VAT and exclude standing charges. Weighted rates use the matching readings. Check against your bill for discounts or smart charging.</p>` : ''}
     ${results.some(r => r.status === 'empty') ? '<p>For “No readings”, check the dates and meter reading frequency in your Octopus account. We also request daily totals when a supply returns no data for the period.</p>' : ''}
     ${gaps ? '<p><b>Partial</b> shows the half-hours covered. These totals exclude gaps and can understate usage.</p>' : ''}
     ${aggregates ? '<p><b>Unverified</b> totals come from longer intervals. Check them against your bill before saving.</p>' : ''}
     ${cv && available ? `<p>Gas is estimated using ${cv} MJ/m³.</p>` : ''}
     <form id="preview">
-      <table><thead><tr><th>Month</th><th>Electricity (kWh)</th><th>Gas (kWh)</th></tr></thead>
+      ${available ? `<div class="row">
+        <label class="check"><input type="checkbox" id="select-all"> Select all</label>
+        <small id="selection-count" role="status"></small>
+      </div>` : ''}
+      <table><thead><tr><th>Month</th><th>Electricity</th><th>Gas</th></tr></thead>
       <tbody>${rows.map(row => `<tr><td>${dateLabel(row.month)}</td>${cell(row, 'electricity')}${cell(row, 'gas')}</tr>`).join('')}</tbody></table>
       <div class="row actions"><button type="button" data-do="octopus">Change period</button>
         ${available ? '<button class="primary">Save selected</button>' : '<button type="button" data-do="close">Close</button>'}</div>
     </form>`,
   );
   dialog.scrollTop = 0;
-  if (!available) return;
   const form = dialog.querySelector('#preview');
+  const selectAll = form.querySelector('#select-all');
   const button = form.querySelector('.primary');
-  form.onchange = () => { button.disabled = !form.querySelector(':checked'); };
-  form.onchange();
+  const values = [...form.querySelectorAll('tbody input')];
+  // A rate can fill a blank on an existing entry, or accompany newly selected usage.
+  // A weighted price belongs to the exact readings used to calculate it.
+  function updateSelection(event) {
+    const bulk = event?.target === selectAll;
+    if (bulk) {
+      for (const input of values) input.checked = selectAll.checked;
+    }
+    for (const rate of form.querySelectorAll('[data-needs-usage]')) {
+      const usage = form.elements.namedItem(rate.name.slice(0, -'Price'.length));
+      rate.disabled = !usage?.checked;
+      if (rate.disabled) rate.checked = false;
+      else if (event?.target === usage) rate.checked = rate.defaultChecked;
+    }
+    if (!available) return;
+    const total = values.filter(input => !input.disabled).length;
+    const selected = values.filter(input => input.checked).length;
+    selectAll.checked = selected > 0 && selected === total;
+    selectAll.indeterminate = selected > 0 && selected < total;
+    form.querySelector('#selection-count').textContent = `${selected} selected`;
+    button.disabled = selected === 0;
+  }
+  updateSelection();
+  if (!available) return;
+  form.onchange = updateSelection;
   form.onsubmit = async (event) => {
     event.preventDefault();
     event.stopPropagation();
@@ -157,17 +255,23 @@ function preview(dialog, modal, rows, cv, loadHome, saveHome) {
     for (const row of rows) {
       for (const fuel of fuels) {
         const result = row[fuel + 'Coverage'];
-        if (!selected.has(row.month + '-' + fuel) || result.kwh == null) continue;
+        const id = row.month + '-' + fuel;
+        const addUsage = selected.has(id) && result.kwh != null;
+        const addPrice = selected.has(id + 'Price') && result.unitPrice != null;
+        if (!addUsage && !addPrice) continue;
         const entry = updated.get(row.month) ?? { month: row.month };
-        entry[fuel] = result.kwh;
-        entry[fuel + 'Coverage'] = result.status === 'complete' ? undefined :
-          { covered: result.covered, expected: result.expected };
-        if (fuel === 'gas') {
-          entry.octopusGas = true;
-          entry.gasCalorificValue = cv;
-        } else {
-          entry.octopusElectricity = true;
+        if (addUsage) {
+          entry[fuel] = result.kwh;
+          entry[fuel + 'Coverage'] = result.status === 'complete' ? undefined :
+            { covered: result.covered, expected: result.expected };
+          if (fuel === 'gas') {
+            entry.octopusGas = true;
+            entry.gasCalorificValue = cv;
+          } else {
+            entry.octopusElectricity = true;
+          }
         }
+        if (addPrice) entry[fuel + 'Price'] = result.unitPrice;
         last = row.month;
         updated.set(last, entry);
       }
