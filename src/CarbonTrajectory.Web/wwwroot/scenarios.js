@@ -6,6 +6,7 @@ const input = (key, label, value, max = 1000000) =>
 
 export function scenarios(statement, plans) {
   const last = plans.at(-1);
+  const complete = statement.lines.filter(l => !l.coverage);
   return `${last ? progress(last, statement) : ''}
      ${
        plans.length > 1
@@ -16,10 +17,10 @@ export function scenarios(statement, plans) {
              .join('')}</details>`
          : ''
      }
-     <form id="options" class="card">
+     ${!complete.length ? '<button class="primary" data-do="edit">Edit usage</button>' : `<form id="options" class="card">
        <div class="row"><h2>Compare changes</h2>${input('budget', 'Upfront budget (£)', 500)}</div>
        <p>Compare each change independently. Use the share of your driving you could replace or the energy you could save.</p>
-       ${statement.lines
+       ${complete
          .map(
            ({ category: c }) => `<div class="scenario">
         <b>${symbol(c)}${labels[c]}</b>${input(c, 'Reduction (%)', 10, 100)}
@@ -31,7 +32,7 @@ export function scenarios(statement, plans) {
         <label>Rank by<select name="sort"><option>Carbon saved</option><option>Money saved</option></select></label>
         <button class="primary">Compare options</button>
        </div>
-     </form><section id="results" aria-live="polite"></section>`;
+     </form><section id="results" aria-live="polite"></section>`}`;
 }
 function progress(plan, current, latest = true) {
   const { category, percent } = plan.option.change;
@@ -44,7 +45,7 @@ function progress(plan, current, latest = true) {
       <p>From ${dateLabel(start)}, aim for ${percent}% less than ${dateLabel(plan.month)}.
       Baseline ${num(baseline.quantity)} ${baseline.unit} · Target ${num(target)} ${baseline.unit}.</p>
       ${
-        current.usage.month >= start && line?.unit === baseline.unit
+        current.usage.month >= start && !line?.coverage && line?.unit === baseline.unit
           ? `<b>${dateLabel(current.usage.month)} · ${num(line.quantity)} ${line.unit}, ${line.quantity === target ? 'on' : num(Math.abs(line.quantity - target)) + ' ' + line.unit + (line.quantity > target ? ' above' : ' below')} target</b>`
           : `Select a month from ${dateLabel(start)} with ${names[category].toLowerCase()} recorded in ${baseline.unit} to check progress.`
       }

@@ -2,6 +2,8 @@ import { icon } from './icons.js';
 
 export const names = { electricity: 'Electricity', gas: 'Natural gas', driving: 'Driving' };
 export const categories = Object.keys(names);
+export const coverageLabel = ({ covered, expected }) =>
+  covered < expected ? `Partial · ${covered}/${expected}` : 'Unverified';
 export const num = (n, digits = 1) => n.toLocaleString('en-GB', { maximumFractionDigits: digits });
 export const kg = (n) => n.toLocaleString('en-GB', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 export const money = (n) =>
@@ -21,7 +23,8 @@ export const symbol = (c) => `<span class="symbol ${c}">${icon(c, 21)}</span>`;
 const colours = { electricity: '#7668dc', gas: '#f59e49', driving: '#109d82' };
 const find = (s, c) => s?.lines.find((l) => l.category === c);
 const comparable = (s, prev) =>
-  prev && s.lines.length === prev.lines.length && s.lines.every((l) => find(prev, l.category));
+  prev && !s.incomplete && !prev.incomplete &&
+  s.lines.length === prev.lines.length && s.lines.every((l) => find(prev, l.category));
 
 function difference(value, previous) {
   if (!previous) return '';
@@ -58,7 +61,8 @@ function chart(series) {
     if (!points[i + 1]?.data)
       curves += `<path d="${path} V${height} H${start}Z" fill="url(#wash)"/>
           <path d="${path}" fill="none" stroke="#06967d" stroke-width="3" vector-effect="non-scaling-stroke"/>`;
-    markers += `<button class="point ${i === points.length - 1 ? 'last' : ''}" style="left:${(p.x / width) * 100}%;top:${(p.y / height) * 100}%" data-do="month" data-value="${p.date}" aria-label="${dateLabel(p.date)} · ${kg(p.data.kg)} kg CO₂e"><span>${dateLabel(p.date, true)} · ${kg(p.data.kg)} kg${p.data.lines.length < 3 ? ' (partial)' : ''}</span></button>`;
+    const detail = p.data.incomplete ? ' (check coverage)' : p.data.lines.length < 3 ? ' (partial)' : '';
+    markers += `<button class="point ${i === points.length - 1 ? 'last' : ''}" style="left:${(p.x / width) * 100}%;top:${(p.y / height) * 100}%" data-do="month" data-value="${p.date}" aria-label="${dateLabel(p.date)} · ${kg(p.data.kg)} kg CO₂e${detail}"><span>${dateLabel(p.date, true)} · ${kg(p.data.kg)} kg${detail}</span></button>`;
   }
   return `<div class="plot">
         ${Array.from({ length: 5 }, (_, i) => `<div class="gridline" style="bottom:${i * 25}%"><span>${num(tick * i, 5)}</span></div>`).join('')}
@@ -113,9 +117,9 @@ export function dashboard(s, history, range) {
       <tbody>${categories
         .map((c) => {
           const l = find(s, c);
-          return `<tr><td><button class="detail" data-do="${l ? 'about' : 'edit'}">${symbol(c)}<span>${names[c]}${l?.estimated ? '<small>Estimated</small>' : ''}</span></button></td>
+          return `<tr><td><button class="detail" data-do="${l ? 'about' : 'edit'}">${symbol(c)}<span>${names[c]}${l?.estimated ? '<small>Estimated</small>' : ''}${l?.coverage ? `<small>${coverageLabel(l.coverage)}</small>` : ''}</span></button></td>
          <td>${l ? num(l.quantity, 3) + ' ' + l.unit : '—'}</td><td>${money(l?.cost)}</td>
-         <td>${l ? kg(l.kg) + ' kg' : '—'}</td><td class="change">${(l && difference(l.kg, find(prev, c)?.kg)) || '—'}</td></tr>`;
+         <td>${l ? kg(l.kg) + ' kg' : '—'}</td><td class="change">${(l && !l.coverage && !find(prev, c)?.coverage && difference(l.kg, find(prev, c)?.kg)) || '—'}</td></tr>`;
         })
         .join('')}</tbody>
       <tfoot><tr><td>Tracked total</td><td></td><td>${money(s.cost)}</td><td>${kg(s.kg)} kg</td><td class="change">${compare ? difference(s.kg, prev.kg) : '—'}</td></tr></tfoot>

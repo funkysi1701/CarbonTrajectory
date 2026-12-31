@@ -556,6 +556,29 @@ select {
   margin: 0;
   accent-color: var(--green);
 }
+#octopus .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+#preview th,
+#preview td {
+  padding: 10px 5px;
+}
+#preview input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  vertical-align: middle;
+  accent-color: var(--green);
+}
+#preview label {
+  cursor: pointer;
+}
+#preview .actions {
+  position: sticky;
+  bottom: -1px;
+  padding-block: 10px;
+  background: white;
+}
 .actions {
   margin-top: 22px;
   align-items: end;

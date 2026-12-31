@@ -1,6 +1,7 @@
 import { icon } from './icons.js';
-import { dashboard, names, dateLabel, shift, num, kg, money } from './dashboard.js';
+import { dashboard, names, coverageLabel, dateLabel, shift, num, kg, money } from './dashboard.js';
 import { scenarios, readChanges, showOptions } from './scenarios.js';
+import { importOctopus, keepSources } from './octopus.js';
 
 const main = document.querySelector('main'),
   dialog = document.querySelector('dialog');
@@ -68,7 +69,7 @@ function ledger() {
       .reverse()
       .map(
         (s) => `<tr>
-      <td><button class="link" data-do="select" data-value="${s.usage.month}">${dateLabel(s.usage.month)}</button></td>
+      <td><button class="link" data-do="select" data-value="${s.usage.month}">${dateLabel(s.usage.month)}</button>${s.incomplete ? '<small>Check coverage</small>' : ''}</td>
       <td class="change">${s.lines.length} of 3</td><td>${money(s.cost)}</td><td>${kg(s.kg)} kg</td>
       <td><button class="link" aria-label="Edit ${dateLabel(s.usage.month)}" data-do="edit" data-value="${s.usage.month}">${icon('edit')}</button></td></tr>`,
       )
@@ -91,13 +92,14 @@ function render() {
   main.innerHTML = `<div class="toolbar"><h1>${pages[page]}</h1><div class="controls">
        ${
          page === 'ledger'
-           ? ''
+           ? '<button class="link" data-do="octopus">Import from Octopus</button>'
            : `<div class="date">
        <button aria-label="Previous month" data-do="month" data-value="${shift(month, -1)}" ${month <= '1900-01-01' ? 'disabled' : ''}>${icon('left', 16)}</button>
        <button data-do="pick">${icon('calendar', 17)} ${dateLabel(month)}</button>
        <button aria-label="Next month" data-do="month" data-value="${shift(month, 1)}" ${month >= now ? 'disabled' : ''}>${icon('right', 16)}</button></div>`
        }
        <button class="primary" data-do="add">${icon('add', 20)} Add usage</button></div></div>
+       ${page !== 'ledger' && s?.incomplete ? '<p>Some meter readings are partial or unverified. Totals may be low. Enter billed kWh to include these fuels in comparisons.</p>' : ''}
        ${
          page === 'ledger' && history.size
            ? ledger()
@@ -110,7 +112,7 @@ function render() {
                : dashboard(s, history, range)
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
-  if (page === 'scenarios' && s) document.querySelector('#options').requestSubmit();
+  if (page === 'scenarios' && s) document.querySelector('#options')?.requestSubmit();
 }
 function modal(title, body) {
   dialog.innerHTML = `<div class="row"><h2 id="dialog-title">${title}</h2><button aria-label="Close" data-do="close">${icon('close', 22)}</button></div>${body}<p role="alert"></p>`;
@@ -125,6 +127,10 @@ function edit(date, sample) {
     existing ? 'Edit usage' : 'Add usage',
     `
     <p>${sample ? 'Editing the demo household.' : 'My household · Saved in this browser only.'} Leave unknown values blank.</p>
+    ${!sample && !existing ? '<button class="link" data-do="octopus">Import from Octopus</button>' : ''}
+    ${entry.octopusElectricity || entry.octopusGas ? `<p>From Octopus · ${[entry.octopusElectricity && 'Electricity', entry.octopusGas && 'Gas'].filter(Boolean).join(' and ')}. ${entry.gasCalorificValue ? 'Gas is estimated. Enter billed kWh to replace the estimate.' : ''}</p>` : ''}
+    ${['electricity', 'gas'].map(fuel => entry[fuel + 'Coverage'] ?
+      `<p>${names[fuel]} · ${coverageLabel(entry[fuel + 'Coverage'])}. Check against billed kWh.</p>` : '').join('')}
     <form id="entry" data-sample="${sample}">
       <label>Statement month<input required name="month" type="month" min="1900-01" max="${now.slice(0, 7)}" value="${date.slice(0, 7)}"></label>
       <div class="fields">
@@ -161,7 +167,8 @@ function about() {
             .join('')
         : ''
     }
-    <p>We use billed gas kWh and average blended petrol. Petrol litres take priority over mileage. Without litres we use the average petrol car per mile. Fuel purchases can differ from consumption. Costs exclude standing charges.</p>
+    ${s?.usage.gasCalorificValue ? `<p>Estimated Octopus gas in kWh = m³ × 1.02264 × ${s.usage.gasCalorificValue} MJ/m³ ÷ 3.6. Check against your bill.</p>` : ''}
+    <p>Use billed gas kWh where available. We use average blended petrol. Petrol litres take priority over mileage. Without litres we use the average petrol car per mile. Fuel purchases can differ from consumption. Costs exclude standing charges.</p>
     ${s ? `<a class="link" href="${s.factors.source}" target="_blank" rel="noopener">UK government factors · ${s.factors.year} v${s.factors.version} ↗</a>` : ''}`,
   );
 }
@@ -207,6 +214,12 @@ document.addEventListener('click', async (e) => {
       case 'add':
         edit(page === 'ledger' ? now : month, false);
         break;
+      case 'octopus':
+        importOctopus(dialog, modal, () => load(false), async (data, date) => {
+          await refresh(false, data, date);
+          notice('Octopus usage saved to My household');
+        });
+        break;
       case 'edit':
         edit(v || month, demo);
         break;
@@ -249,6 +262,7 @@ document.addEventListener('submit', async (e) => {
       };
       for (const input of form.querySelectorAll('[type=number]'))
         if (input.value !== '') entry[input.name] = input.valueAsNumber;
+      keepSources(entry, data.entries.find((s) => s.month === entry.month));
       data.entries = data.entries
         .filter((s) => s.month !== entry.month)
         .concat(entry)

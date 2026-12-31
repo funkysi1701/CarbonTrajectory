@@ -82,6 +82,17 @@ public class LedgerTests
     }
 
     [Fact]
+    public void PartialReadingsDoNotBecomeSavingsBaselines()
+    {
+        var history = Year.ToArray();
+        history[4] = Statement.Calculate(history[4].Usage with { ElectricityCoverage = new(1487, 1488) });
+        Assert.True(history[4].Incomplete);
+        Assert.Equal(1, Comparison.Calculate(history, End, 500, Changes).Months);
+        Assert.Equal(12, Comparison.Calculate(history, End, 500, [new("gas", 10, 0, 0)]).Months);
+        Assert.Throws<ArgumentException>(() => Comparison.Calculate(history, history[4].Usage.Month, 500, Changes));
+    }
+
+    [Fact]
     public void MissingCategoryDisablesAnnualComparison()
     {
         var history = Year.ToArray();

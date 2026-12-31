@@ -3,4 +3,5 @@
   <Project Path="src/CarbonTrajectory.Core/CarbonTrajectory.Core.csproj" />
   <Project Path="src/CarbonTrajectory.Web/CarbonTrajectory.Web.csproj" />
   <Project Path="tests/CarbonTrajectory.Core.Tests/CarbonTrajectory.Core.Tests.csproj" />
+  <Project Path="tests/CarbonTrajectory.Web.Tests/CarbonTrajectory.Web.Tests.csproj" />
 </Solution>

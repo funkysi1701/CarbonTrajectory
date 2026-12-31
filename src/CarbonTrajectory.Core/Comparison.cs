@@ -16,10 +16,11 @@ public sealed record Comparison(int Months, Option[] Options)
         if (budget is < 0 or > 1000000 || changes.Length is < 1 or > 3 ||
             changes.Any(c => c is null || c.Percent is <= 0 or > 100 ||
                 c.Upfront is < 0 or > 1000000 || c.ExtraMonthly is < 0 or > 1000000 ||
-                !current.Lines.Any(l => l.Category == c.Category)))
+                !current.Lines.Any(l => l.Category == c.Category && l.Coverage == null)))
             throw new ArgumentException("Check your budget, costs and reductions.");
         var period = history.Where(s => s.Usage.Month > end.AddMonths(-12) && s.Usage.Month <= end).ToArray();
-        if (period.Length != 12 || period.Any(s => changes.Any(c => !s.Lines.Any(l => l.Category == c.Category))))
+        if (period.Length != 12 || period.Any(s => changes.Any(c =>
+            !s.Lines.Any(l => l.Category == c.Category && l.Coverage == null))))
             period = [current];
 
         var results = changes.Select(c =>

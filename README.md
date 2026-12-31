@@ -16,6 +16,23 @@ The first visit opens a fictional demo household with 12 months of usage. Select
 
 Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost. It has no accounts, cloud sync or backups.
 
+## Import Octopus Energy usage
+
+1. Open **Ledger → Import from Octopus** on localhost. Have your Octopus account number and an API key from [Developer settings](https://octopus.energy/dashboard/developer/) ready. Enter them only in the local app.
+2. Pick the last completed month to include and a period of 1, 3, 6 or 12 months. Choose the gas meter type or skip gas if unsure.
+3. Select **Preview usage**. Check the kWh against a bill, then **Save selected**. Only complete readings for blank fields are ticked initially. You can replace individual saved readings. The import always goes into **My household** and preserves prices, driving records and plans. Add prices through **Edit usage**.
+
+The [Octopus consumption API](https://docs.octopus.energy/rest/guides/endpoints/) reports electricity and SMETS1 gas in kWh. For SMETS2 gas it reports m³. Enter the calorific value from your bill in MJ/m³. The app estimates gas kWh for the selected period using m³ × 1.02264 × calorific value ÷ 3.6, following the [Octopus billing example](https://octopus.energy/documents/2634/Annotated_Statement_rebranded.pdf). This value can vary between bills. Replace estimates with billed kWh when available.
+
+The import requires one current property and at most one import supply per selected fuel. It ignores electricity exports and checks each UK calendar month separately for each fuel.
+
+- **Partial** shows how many half-hours are covered. The kWh reflect only readings received. Gaps can make usage and emissions look lower.
+- **Unverified** means longer intervals cover the month, but the underlying half-hourly data cannot be checked. If no readings come back for the entire period, the app tries the API's daily grouping for that supply.
+- You can tick individual partial or unverified figures to save them. They are flagged in the ledger and excluded from savings comparisons until you replace them with complete readings or correct the kWh manually.
+- **No readings** means no data for that fuel and month. Check your dates and [Octopus meter reading frequency](https://octopus.energy/blog/track-my-energy-use/). **Conflicting readings** indicates overlapping intervals. Neither case is treated as zero.
+
+Each preview sends the account number and key to the local server, which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The app does not save credentials or raw readings. Repeat the import when you want to add another month.
+
 ## Build and test
 
 ```sh
@@ -55,5 +72,6 @@ Contains public sector information licensed under the [Open Government Licence v
 
 - `aspire.config.json` points the Aspire CLI to `src/CarbonTrajectory.AppHost`, which starts and monitors the web app.
 - `src/CarbonTrajectory.Core` implements monthly statements and scenario comparisons with decimal arithmetic.
-- `src/CarbonTrajectory.Web` serves the dashboard and the stateless `POST /api/ledger` endpoint. The browser uses native JavaScript modules without a Node build step.
+- `src/CarbonTrajectory.Web` serves the dashboard and the stateless `POST /api/ledger` and `POST /api/octopus/preview` endpoints. The browser uses native JavaScript modules without a Node build step.
 - `tests/CarbonTrajectory.Core.Tests` checks the worked examples, published factors, missing data and budget boundaries.
+- `tests/CarbonTrajectory.Web.Tests` checks the import with simulated Octopus responses and no live credentials.
