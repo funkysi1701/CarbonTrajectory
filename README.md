@@ -1,6 +1,6 @@
 # Carbon Trajectory
 
-A local prototype for comparing household emissions and spending in the UK. See [the product plan](PLAN.md) for the longer-term direction.
+A local prototype for comparing household emissions and spending in the UK. See the [product plan](PLAN.md) and [outstanding tasks](tasks/README.md).
 
 ## Run locally
 
