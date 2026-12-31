@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="src/CarbonTrajectory.AppHost/CarbonTrajectory.AppHost.csproj" />
+  <Project Path="src/CarbonTrajectory.Core/CarbonTrajectory.Core.csproj" />
+  <Project Path="src/CarbonTrajectory.Web/CarbonTrajectory.Web.csproj" />
+  <Project Path="tests/CarbonTrajectory.Core.Tests/CarbonTrajectory.Core.Tests.csproj" />
+</Solution>

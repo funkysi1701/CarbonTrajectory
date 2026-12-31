@@ -1,0 +1,59 @@
+# Carbon Trajectory
+
+A local prototype for comparing household emissions and spending in the UK. See [the product plan](PLAN.md) for the longer-term direction.
+
+## Run locally
+
+Install the .NET 10 SDK or a compatible newer SDK with the .NET 10 runtime, plus the [Aspire 17 CLI](https://aspire.dev/get-started/install-cli/). From the repository root, run
+
+```sh
+aspire run
+```
+
+Aspire starts the web app at [localhost:5187](http://localhost:5187) and prints a link to the Aspire dashboard. The dashboard shows the `web` resource, its health and logs. Press Ctrl+C to stop both. If you already have the web app running separately, stop it first to free port 5187.
+
+The first visit opens a fictional demo household with 12 months of usage. Select **Demo household → My household** to start empty, or choose **Add usage** to enter your own records directly. **Edit usage** changes the displayed household's figures.
+
+Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost. It has no accounts, cloud sync or backups.
+
+## Build and test
+
+```sh
+dotnet restore CarbonTrajectory.slnx
+dotnet build CarbonTrajectory.slnx --no-restore
+dotnet test CarbonTrajectory.slnx --no-build
+```
+
+To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
+
+## Try one statement
+
+Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 litres of petrol at £1.50/litre for a month in 2026. The statement should show £140.00 and 200.3 kg CO₂e. Entering 300 miles alongside the fuel should leave the totals unchanged.
+
+- Use billed kWh and decimal pounds per unit. Leave unknown values blank. Explicit zeroes count as recorded usage.
+- For a single petrol car, fuel takes priority. Mileage alone uses an average petrol car and leaves fuel cost unknown. Mark fuel purchases when receipts stand in for consumption.
+- Select a category to inspect the factors. The chart covers recorded categories only. Gaps indicate missing months. Different months can have different coverage.
+- In **Scenarios**, compare percentage reductions and change the £500 budget. The calculation uses a rolling year when all selected categories have 12 consecutive months. Otherwise it shows one month. Simple payback assumes the same average net savings continue.
+- Save an option to set a target against the selected month's physical usage. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
+
+## Calculation sources
+
+The [factor catalogue](src/CarbonTrajectory.Core/Factors.cs) uses the UK government flat files for [2025 v1](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2025) and [2026 v1.2](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026). The table gives worksheet row numbers in **Factors by Category** and kg CO₂e per unit. Years outside this range use the nearest available year with a notice.
+
+| Activity | Row | Unit | 2025 | 2026 |
+| --- | ---: | --- | ---: | ---: |
+| UK electricity generation | 3066 | kWh | 0.17700 | 0.13096 |
+| Natural gas | 83 | gross kWh | 0.18296 | 0.18231 |
+| Petrol, average biofuel blend | 283 | litre | 2.06916 | 2.07500 |
+| Average petrol car | 1832 | vehicle mile | 0.26187 | 0.25993 |
+
+These estimates cover grid generation and direct fuel combustion. They exclude supply chains, vehicle manufacture and electricity transmission losses. Costs exclude standing charges and fixed ownership costs.
+
+Contains public sector information licensed under the [Open Government Licence v3.0](https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/).
+
+## Project layout
+
+- `aspire.config.json` points the Aspire CLI to `src/CarbonTrajectory.AppHost`, which starts and monitors the web app.
+- `src/CarbonTrajectory.Core` implements monthly statements and scenario comparisons with decimal arithmetic.
+- `src/CarbonTrajectory.Web` serves the dashboard and the stateless `POST /api/ledger` endpoint. The browser uses native JavaScript modules without a Node build step.
+- `tests/CarbonTrajectory.Core.Tests` checks the worked examples, published factors, missing data and budget boundaries.

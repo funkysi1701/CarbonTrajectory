@@ -1,0 +1,280 @@
+import { icon } from './icons.js';
+import { dashboard, names, dateLabel, shift, num, kg, money } from './dashboard.js';
+import { scenarios, readChanges, showOptions } from './scenarios.js';
+
+const main = document.querySelector('main'),
+  dialog = document.querySelector('dialog');
+const today = new Date();
+const now = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1)).toISOString().slice(0, 10);
+const demoEnd = '2026-12-01';
+const pages = { overview: 'Household overview', ledger: 'Usage ledger', scenarios: 'Scenarios' };
+const demoEntries = () =>
+  [1680, 1460, 1290, 1340, 1020, 960, 810, 920, 710, 770, 670, 580].map((gas, i) => ({
+    month: shift(demoEnd, i - 11),
+    gas,
+    electricity: [335, 326, 332, 295, 285, 281, 270, 264, 270, 267, 260, 241][i],
+    petrol: [65, 57, 52, 68, 47, 49, 39, 50, 41, 55, 43, 38][i],
+    miles: [524, 441, 432, 564, 385, 400, 310, 401, 320, 441, 343, 305][i],
+    electricityPrice: 0.245,
+    gasPrice: 0.062,
+    petrolPrice: 1.43,
+  }));
+const key = (sample) => (sample ? 'ct.demo.v1' : 'ct.home.v1');
+function load(sample) {
+  const data = JSON.parse(localStorage.getItem(key(sample)) || 'null');
+  return data ?? { entries: sample ? demoEntries() : [], plans: [] };
+}
+let demo = localStorage.getItem('ct.active') !== 'home',
+  book = load(demo);
+let month = book.entries.at(-1)?.month ?? now,
+  page,
+  range = 12,
+  history = new Map(),
+  timer;
+function notice(text) {
+  const el = document.querySelector('#notice');
+  el.textContent = text;
+  clearTimeout(timer);
+  timer = setTimeout(() => (el.textContent = ''), 3600);
+}
+function report(err) {
+  if (dialog.open) dialog.querySelector('[role=alert]').textContent = err.message;
+  else notice(err.message);
+}
+async function calculate(entries, options = {}) {
+  const r = await fetch('/api/ledger', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ entries, ...options }),
+  });
+  if (!r.ok) throw Error((await r.json().catch(() => null)) || 'Check the numbers and try again.');
+  return r.json();
+}
+async function refresh(sample, data, date) {
+  const { statements } = await calculate(data.entries);
+  localStorage.setItem(key(sample), JSON.stringify(data));
+  localStorage.setItem('ct.active', sample ? 'demo' : 'home');
+  demo = sample;
+  book = data;
+  month = date;
+  history = new Map(statements.map((s) => [s.usage.month, s]));
+  dialog.close();
+  render();
+}
+function ledger() {
+  return `<section class="card statement"><div class="row"><h2>Monthly records</h2><span>${history.size} ${history.size === 1 ? 'month' : 'months'}</span></div>
+    <table><thead><tr><th>Month</th><th class="change">Categories</th><th>Cost</th><th>Emissions</th><th>Edit</th></tr></thead><tbody>
+    ${[...history.values()]
+      .reverse()
+      .map(
+        (s) => `<tr>
+      <td><button class="link" data-do="select" data-value="${s.usage.month}">${dateLabel(s.usage.month)}</button></td>
+      <td class="change">${s.lines.length} of 3</td><td>${money(s.cost)}</td><td>${kg(s.kg)} kg</td>
+      <td><button class="link" aria-label="Edit ${dateLabel(s.usage.month)}" data-do="edit" data-value="${s.usage.month}">${icon('edit')}</button></td></tr>`,
+      )
+      .join('')}
+    </tbody></table></section>`;
+}
+function render() {
+  const hash = location.hash.slice(1);
+  page = Object.hasOwn(pages, hash) ? hash : 'overview';
+  document.title = pages[page] + ' · Carbon Trajectory';
+  document.querySelector('nav').innerHTML = Object.keys(pages)
+    .map(
+      (id) =>
+        `<a href="#${id}" ${page === id ? 'aria-current="page"' : ''}>${icon(id)}${id[0].toUpperCase() + id.slice(1)}</a>`,
+    )
+    .join('');
+  document.querySelector('#profile').innerHTML =
+    `${icon('home', 19)} ${demo ? 'Demo household' : 'My household'} ${icon('down', 15)}`;
+  const s = history.get(month);
+  main.innerHTML = `<div class="toolbar"><h1>${pages[page]}</h1><div class="controls">
+       ${
+         page === 'ledger'
+           ? ''
+           : `<div class="date">
+       <button aria-label="Previous month" data-do="month" data-value="${shift(month, -1)}" ${month <= '1900-01-01' ? 'disabled' : ''}>${icon('left', 16)}</button>
+       <button data-do="pick">${icon('calendar', 17)} ${dateLabel(month)}</button>
+       <button aria-label="Next month" data-do="month" data-value="${shift(month, 1)}" ${month >= now ? 'disabled' : ''}>${icon('right', 16)}</button></div>`
+       }
+       <button class="primary" data-do="add">${icon('add', 20)} Add usage</button></div></div>
+       ${
+         page === 'ledger' && history.size
+           ? ledger()
+           : !s
+             ? `<div class="card empty">${icon('trend', 40)}
+        <h2>No usage recorded for ${dateLabel(month)}</h2><p>Start with one bill or a fuel record. You can fill in the rest later.</p>
+        <button class="primary" data-do="add">Add usage</button></div>`
+             : page === 'scenarios'
+               ? scenarios(s, book.plans)
+               : dashboard(s, history, range)
+       }
+       ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
+  if (page === 'scenarios' && s) document.querySelector('#options').requestSubmit();
+}
+function modal(title, body) {
+  dialog.innerHTML = `<div class="row"><h2 id="dialog-title">${title}</h2><button aria-label="Close" data-do="close">${icon('close', 22)}</button></div>${body}<p role="alert"></p>`;
+  if (!dialog.open) dialog.showModal();
+}
+function edit(date, sample) {
+  const existing = load(sample).entries.find((e) => e.month === date);
+  const entry = existing || {};
+  const field = (label, name, unit, price = false) =>
+    `<label>${label}<span class="input"><input type="number" name="${name}" min="0" max="${price ? 10000 : 1000000}" step="any" placeholder="—" value="${entry[name] ?? ''}"><span>${unit}</span></span></label>`;
+  modal(
+    existing ? 'Edit usage' : 'Add usage',
+    `
+    <p>${sample ? 'Editing the demo household.' : 'My household · Saved in this browser only.'} Leave unknown values blank.</p>
+    <form id="entry" data-sample="${sample}">
+      <label>Statement month<input required name="month" type="month" min="1900-01" max="${now.slice(0, 7)}" value="${date.slice(0, 7)}"></label>
+      <div class="fields">
+        ${field('Electricity', 'electricity', 'kWh')}${field('Electricity rate', 'electricityPrice', '£/kWh', true)}
+        ${field('Natural gas', 'gas', 'kWh')}${field('Gas rate', 'gasPrice', '£/kWh', true)}
+        ${field('Petrol', 'petrol', 'litres')}${field('Petrol price', 'petrolPrice', '£/litre', true)}
+        ${field('Car mileage', 'miles', 'miles')}
+        <small>One petrol car. Mileage estimates emissions only when litres are blank.</small>
+      </div>
+      <label class="check"><input type="checkbox" name="estimated" ${entry.estimated ? 'checked' : ''}> These figures are estimates</label>
+      <label class="check"><input type="checkbox" name="purchasedFuel" ${entry.purchasedFuel ? 'checked' : ''}> Petrol is based on receipts</label>
+      <div class="row actions">${existing ? `<button type="button" class="danger" data-do="delete" data-value="${date}">${icon('trash')} Delete</button>` : '<span></span>'}
+      <button class="primary">Save usage</button></div>
+    </form>`,
+  );
+  dialog.querySelector('[name=month]').onchange = (e) => {
+    if (e.target.value && e.target.validity.valid) edit(e.target.value + '-01', sample);
+  };
+}
+function about() {
+  const s = history.get(month);
+  modal(
+    'How we calculate emissions',
+    `<p>We multiply recorded usage by UK government factors to estimate kg of carbon dioxide equivalent (CO₂e). This covers grid electricity generation, direct gas combustion and driving one petrol car.</p>
+    ${
+      s
+        ? s.lines
+            .map(
+              (
+                l,
+              ) => `<p><b>${names[l.category]}</b><br>${num(l.quantity, 6)} ${l.unit} × ${l.factor} = ${kg(l.kg)} kg CO₂e
+       ${l.unitPrice != null ? `<br>£${l.unitPrice} per unit · ${money(l.cost)}` : ''}</p>`,
+            )
+            .join('')
+        : ''
+    }
+    <p>We use billed gas kWh and average blended petrol. Petrol litres take priority over mileage. Without litres we use the average petrol car per mile. Fuel purchases can differ from consumption. Costs exclude standing charges.</p>
+    ${s ? `<a class="link" href="${s.factors.source}" target="_blank" rel="noopener">UK government factors · ${s.factors.year} v${s.factors.version} ↗</a>` : ''}`,
+  );
+}
+document.querySelector('#profile').onclick = () =>
+  modal(
+    'Household',
+    `<p>Demo records and your own usage are kept separately in this browser. Clearing site data removes them.</p>
+    <button class="choice" data-do="home">${icon('home')} My household ${!demo ? icon('check') : ''}</button>
+    <button class="choice" data-do="demo">${icon('trend')} Demo household ${demo ? icon('check') : ''}</button>`,
+  );
+window.addEventListener('hashchange', render);
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest('[data-do]');
+  if (!b) return;
+  const v = b.dataset.value;
+  try {
+    switch (b.dataset.do) {
+      case 'home':
+      case 'demo': {
+        const sample = b.dataset.do === 'demo',
+          data = load(sample);
+        await refresh(sample, data, data.entries.at(-1)?.month ?? now);
+        break;
+      }
+      case 'pick':
+        modal(
+          'Choose month',
+          `<form id="pick"><input aria-label="Month" name="date" type="month" required min="1900-01" max="${now.slice(0, 7)}" value="${month.slice(0, 7)}"><button class="primary actions">View month</button></form>`,
+        );
+        break;
+      case 'select':
+        month = v;
+        location.hash = 'overview';
+        break;
+      case 'month':
+        month = v;
+        render();
+        break;
+      case 'range':
+        range = Number(v);
+        render();
+        break;
+      case 'add':
+        edit(page === 'ledger' ? now : month, false);
+        break;
+      case 'edit':
+        edit(v || month, demo);
+        break;
+      case 'about':
+        about();
+        break;
+      case 'close':
+        dialog.close();
+        break;
+      case 'delete': {
+        const sample = dialog.querySelector('form').dataset.sample === 'true';
+        if (!confirm('Delete usage for ' + dateLabel(v) + '?')) return;
+        const data = load(sample);
+        data.entries = data.entries.filter((s) => s.month !== v);
+        await refresh(sample, data, v);
+        notice('Usage deleted');
+        break;
+      }
+    }
+  } catch (err) {
+    report(err);
+  }
+});
+document.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const form = e.target,
+    fields = new FormData(form);
+  try {
+    if (form.id === 'pick') {
+      month = fields.get('date') + '-01';
+      dialog.close();
+      render();
+    } else if (form.id === 'entry') {
+      const sample = form.dataset.sample === 'true',
+        data = load(sample);
+      const entry = {
+        month: fields.get('month') + '-01',
+        estimated: fields.has('estimated'),
+        purchasedFuel: fields.has('purchasedFuel'),
+      };
+      for (const input of form.querySelectorAll('[type=number]'))
+        if (input.value !== '') entry[input.name] = input.valueAsNumber;
+      data.entries = data.entries
+        .filter((s) => s.month !== entry.month)
+        .concat(entry)
+        .sort((a, b) => a.month.localeCompare(b.month));
+      await refresh(sample, data, entry.month);
+      notice('Usage saved · ' + dateLabel(entry.month));
+    } else if (form.id === 'options') {
+      const revision = String(new URLSearchParams(fields));
+      const request = readChanges(fields, month);
+      const { comparison } = await calculate(book.entries, request);
+      if (!form.isConnected || revision !== String(new URLSearchParams(new FormData(form)))) return;
+      showOptions(form, comparison, fields, (option) => {
+        const baseline = history.get(month);
+        const period = [...history.values()].filter((s) => s.usage.month <= month).slice(-comparison.months);
+        const plan = { month, baseline, period, option, months: comparison.months, budget: request.budget };
+        const data = { ...book, plans: [...book.plans, plan] };
+        localStorage.setItem(key(demo), JSON.stringify(data));
+        book = data;
+        render();
+        notice('Plan saved');
+      });
+    }
+  } catch (err) {
+    report(err);
+  }
+});
+refresh(demo, book, month).catch((err) => {
+  main.textContent = 'Could not load your statement. ' + err.message;
+});

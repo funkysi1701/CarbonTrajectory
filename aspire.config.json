@@ -1,0 +1,5 @@
+{
+  "appHost": {
+    "path": "src/CarbonTrajectory.AppHost/CarbonTrajectory.AppHost.csproj"
+  }
+}

@@ -1,0 +1,29 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+<defs>
+ <linearGradient id="sky" x2="0" y2="1"><stop stop-color="#DFF5FA"/><stop offset=".66" stop-color="#fff9dd"/></linearGradient>
+ <linearGradient id="field" x2="0" y2="1"><stop stop-color="#9cdb9b"/><stop offset="1" stop-color="#52b690"/></linearGradient>
+ <g id="fir"><path d="M0 0v-7" stroke="#234d4a" stroke-width="2"/><path d="m0-42 7 18h-3l6 11H6l6 10h-24l6-10h-4l6-11h-3z" fill="currentColor"/></g>
+</defs>
+<path fill="url(#sky)" d="M0 0h180v180H0z"/>
+<circle cx="118" cy="53" r="17" fill="#ffd481"/>
+<path d="M14 49h53a8 8 0 0 0-12-5 12 12 0 0 0-22-2 8 8 0 0 0-11 5zM119 72h56a12 12 0 0 0-19-7 13 13 0 0 0-23 3 12 12 0 0 0-14 4" fill="#fff"/>
+<path d="M0 78Q21 65 38 75L76 91 114 75Q144 61 180 89V130H0" fill="#a4d8cb"/>
+<path d="M0 87Q28 69 84 97T180 87v43H0" fill="#74b996"/>
+<path d="M0 120Q101 102 129 89T180 82v98H0" fill="url(#field)"/>
+<use href="#fir" transform="translate(126 102) scale(.85)" color="#378b73"/>
+<use href="#fir" transform="translate(141 106) scale(1.25)" color="#236458"/>
+<path fill="#faf7de" d="M51 88 72 68 93 88v22H51z"/>
+<path fill="#c8e5cc" d="M93 88h26v22H93z"/>
+<path fill="#34685c" d="M101 66h6v17h-6z"/>
+<path fill="#275457" d="M46 89 70 64h31l23 25H91L71 70 52 89z"/>
+<path fill="#46887c" d="M70 64h31l23 25H94z"/>
+<path fill="#33635c" d="M68 90h9v20h-9zM57 91h6v8h-6zm24 0h6v8h-6zm18 1h6v7h-6zm10 0h6v7h-6z"/>
+<use href="#fir" transform="translate(37 110) scale(1.35)" color="#27715a"/>
+<use href="#fir" transform="translate(23 110) scale(.9)" color="#174e46"/>
+<path d="M0 104Q51 93 109 119T180 127v53H0" fill="#8dd28b"/>
+<path d="M0 112Q65 107 180 160v20H0" fill="#48b18b"/>
+<path d="M180 105Q46 117 27 180h153" fill="#238672"/>
+<path d="M0 130Q77 115 174 180H0" fill="#14665d"/>
+<path d="M78 109q29 0 38 8l-9 2q-4-6-29-10M106 119q-42 14-44 20l15 4q4-12 39-26" fill="#f7edb6"/>
+<path d="M80 38q6 0 8 5 2-5 8-5m-29 14q4 0 6 4 1-4 6-4" fill="none" stroke="#426966" stroke-width="1.7" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en-GB">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102e31" />
+    <title>Carbon Trajectory</title>
+    <link rel="icon" href="/mark.svg" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <a href="#overview" class="brand"
+          ><img src="/mark.svg" width="40" height="40" alt="" />Carbon Trajectory</a
+        >
+        <nav aria-label="Main"></nav>
+        <button class="household" id="profile"></button>
+      </div>
+    </header>
+    <main class="wrap"><p role="status">Loading your statement…</p></main>
+    <footer class="wrap">
+      <span>Carbon Trajectory</span><button class="link" data-do="about">How we calculate emissions</button>
+    </footer>
+    <dialog aria-labelledby="dialog-title"></dialog>
+    <div id="notice" role="status"></div>
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
