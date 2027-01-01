@@ -1,0 +1,7 @@
+**
+!Directory.Build.props
+!src/CarbonTrajectory.Core/*.csproj
+!src/CarbonTrajectory.Core/*.cs
+!src/CarbonTrajectory.Web/*.csproj
+!src/CarbonTrajectory.Web/*.cs
+!src/CarbonTrajectory.Web/wwwroot/**

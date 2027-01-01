@@ -3,6 +3,7 @@ using CarbonTrajectory.Web;
 using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.Services.AddHealthChecks();
 builder.Services.AddHttpClient<OctopusClient>(client =>
 {
     client.BaseAddress = new Uri("https://api.oegb-kraken.energy/v1/");
@@ -12,6 +13,7 @@ builder.Services.AddHttpClient<OctopusClient>(client =>
 var app = builder.Build();
 app.UseDefaultFiles();
 app.UseStaticFiles();
+app.MapHealthChecks("/healthz");
 
 app.MapPost("/api/octopus/preview", async (OctopusRequest request, OctopusClient octopus, HttpContext context) =>
 {

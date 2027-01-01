@@ -1,0 +1,25 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: carbontrajectory
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    traefik.ingress.kubernetes.io/router.entrypoints: websecure
+    traefik.ingress.kubernetes.io/router.tls: "true"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - carbontrajectory.funkysi1701.com
+      secretName: carbontrajectory.funkysi1701.com
+  rules:
+    - host: carbontrajectory.funkysi1701.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: carbontrajectory
+                port:
+                  number: 80

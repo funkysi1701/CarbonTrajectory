@@ -1,0 +1,9 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: main
+resources:
+  - ../../base
+  - ingress.yaml
+images:
+  - name: registry.funkysi1701.com/funkysi1701/carbontrajectory
+    newTag: local-20270101-1334

@@ -14,7 +14,26 @@ Aspire starts the web app at [localhost:5187](http://localhost:5187) and prints 
 
 The first visit opens a fictional demo household with 24 months of usage. Select **Demo household → My household** to start empty, or choose **Add usage** to enter your own records directly. **Edit usage** changes the displayed household's figures.
 
-Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost. It has no accounts, cloud sync or backups.
+Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost or the trusted LAN. It has no accounts, cloud sync or backups.
+
+## Local Kubernetes deployment
+
+Open [Carbon Trajectory](https://carbontrajectory.funkysi1701.com) on the LAN. The HTTPS site has its own browser storage, separate from localhost. For Octopus imports, use the localhost app above. The LAN site does not accept Octopus credentials.
+
+The [main overlay](k8s/overlays/main/kustomization.yaml) runs one stateless web pod on the same k3s cluster as Money. It uses the existing `main/registry-secret`, Traefik's `nginx` ingress class and the `letsencrypt-prod` issuer. The Pi-hole record points to `192.168.2.7`. Keep this hostname private.
+
+To redeploy, set a fresh image tag in the overlay's `newTag` field. Check that the `default` context points to the LAN cluster. Run these commands from the repository root in PowerShell 7.
+
+```powershell
+$tag = (Select-String 'newTag: (\S+)' k8s/overlays/main/kustomization.yaml).Matches.Groups[1].Value
+$image = "registry.funkysi1701.com/funkysi1701/carbontrajectory:$tag"
+docker login registry.funkysi1701.com &&
+    docker build --platform linux/amd64 -t $image . &&
+    docker push $image &&
+    kubectl --context default apply -k k8s/overlays/main &&
+    kubectl --context default -n main rollout status deployment/carbontrajectory --timeout=180s &&
+    Invoke-RestMethod https://carbontrajectory.funkysi1701.com/healthz
+```
 
 ## Import Octopus Energy usage
 
@@ -54,7 +73,7 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard and weather tests with Node.js 22.18 or later using `node tests/history.test.mjs`. No npm packages are required.
+Run the dashboard, weather and scenario tests with Node.js 22.18 or later using `node tests/history.test.mjs` and `node tests/scenarios.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
@@ -66,8 +85,20 @@ Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 
 - For a single petrol car, fuel takes priority. Mileage alone uses an average petrol car and leaves fuel cost unknown. Mark fuel purchases when receipts stand in for consumption.
 - Select a category to inspect the factors. The chart covers recorded categories only. Gaps indicate missing months. Different months can have different coverage.
 - The overview defaults to **vs last year**. Select **vs last month** for a shorter comparison. The changes use only categories complete in both periods. The tracked total still includes all recorded categories. Zero baselines show an absolute difference.
-- In **Scenarios**, compare percentage reductions and change the £500 budget. The calculation uses a rolling year when all selected categories have 12 consecutive months. Otherwise it shows one month. Simple payback assumes the same average net savings continue.
-- Save an option to set a target against the selected month's physical usage. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
+
+## Compare changes within a budget
+
+In **Scenarios**, choose a percentage, kWh, litres or miles for each change. Enter 0 to skip an action. Set the upfront cost, extra monthly cost and practical difficulty, then select **Compare options**. Each action starts from the same baseline. Sort by carbon or money saved and select **Within budget only** to hide actions above the upfront budget.
+
+The form shows the period before you compare. Reductions apply to a rolling year when every selected category has 12 consecutive complete months in matching units. Otherwise they apply to the selected month. The table includes unchanged categories with comparable records over that period. Reductions apply proportionally across the period using each month's factors and prices.
+
+For one petrol car, the calculation multiplies miles replaced by total litres divided by total miles. With litres recorded, reducing miles requires mileage for the whole period and a positive total. With mileage alone, emissions use the average petrol car factor and fuel savings are unknown.
+
+If a full year is unavailable, you can enter your own annual totals for the selected actions. This comparison uses the selected month's prices and factors, is labelled as a household estimate and leaves the ledger unchanged.
+
+Net savings deduct extra running costs from avoided variable costs. Only annual comparisons show first-year cash benefit (net savings less upfront cost) and simple payback (upfront cost divided by positive annual net savings, shown in months). Payback assumes those savings continue.
+
+Save an option to set a target against the selected month's physical usage. Quantity targets use the equivalent percentage reduction. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
 
 ## Compare seasons
 

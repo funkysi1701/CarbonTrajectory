@@ -1,6 +1,6 @@
 import { icon } from './icons.js';
 import { dashboard, names, coverageLabel, dateLabel, shift, num, kg, money } from './dashboard.js';
-import { scenarios, readChanges, showOptions } from './scenarios.js';
+import { scenarios, setupScenarios, readChanges, showOptions } from './scenarios.js';
 import { importOctopus, keepSources } from './octopus.js';
 import { renderWeather } from './weather.js';
 
@@ -118,7 +118,8 @@ function render() {
                : dashboard(s, history, range, comparisonOffset)
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
-  if (page === 'scenarios' && s) document.querySelector('#options')?.requestSubmit();
+  const options = main.querySelector('#options');
+  if (options) setupScenarios(options, s, history);
   if (page === 'overview' && s)
     renderWeather(document.querySelector('#weather'), history, month, key(demo) + '.weather');
 }
@@ -286,9 +287,10 @@ document.addEventListener('submit', async (e) => {
       const request = readChanges(fields, month);
       const { comparison } = await calculate(book.entries, request);
       if (!form.isConnected || revision !== String(new URLSearchParams(new FormData(form)))) return;
-      showOptions(form, comparison, fields, (option) => {
+      showOptions(comparison, fields, (option) => {
         const baseline = history.get(month);
-        const period = [...history.values()].filter((s) => s.usage.month <= month).slice(-comparison.months);
+        const period = comparison.householdEstimate ? [] :
+          [...history.values()].filter((s) => s.usage.month <= month).slice(-comparison.months);
         const plan = { month, baseline, period, option, months: comparison.months, budget: request.budget };
         const data = { ...book, plans: [...book.plans, plan] };
         localStorage.setItem(key(demo), JSON.stringify(data));
@@ -298,7 +300,8 @@ document.addEventListener('submit', async (e) => {
       });
     }
   } catch (err) {
-    report(err);
+    if (form.id === 'options') form.querySelector('[role=alert]').textContent = err.message;
+    else report(err);
   }
 });
 refresh(demo, book, month).catch((err) => {

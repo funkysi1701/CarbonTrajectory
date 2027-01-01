@@ -150,8 +150,7 @@ h2 {
   gap: 14px;
 }
 .date,
-.primary,
-.scenario button {
+.primary {
   height: 43px;
   border-radius: 9px;
   font-size: 14px;
@@ -171,15 +170,13 @@ h2 {
   width: 151px;
   font-weight: 550;
 }
-.primary,
-.scenario button {
+.primary {
   background: #007d66;
   color: white;
   padding: 0 17px;
   box-shadow: 0 1px 2px #14333016;
 }
-.primary:hover,
-.scenario button:hover {
+.primary:hover {
   color: white;
   background: #036551;
 }
@@ -388,7 +385,7 @@ dialog {
 .history {
   margin-top: 20px;
 }
-.history .scroll {
+.scroll {
   overflow-x: auto;
 }
 .history table {
@@ -694,7 +691,7 @@ dialog .actions {
 }
 .scenario {
   display: grid;
-  grid-template-columns: 2fr repeat(3, 1fr);
+  grid-template-columns: 2fr 1fr .85fr 1fr 1fr 1.2fr;
   gap: 16px;
   align-items: center;
   border-top: 1px solid var(--stroke);
@@ -703,10 +700,41 @@ dialog .actions {
 #results {
   margin-top: 28px;
 }
-#results .scenario {
-  grid-template-columns: 2fr repeat(3, 1.15fr) 1fr;
-  margin-top: 12px;
-  padding: 24px;
+#options [hidden], #results [hidden] {
+  display: none;
+}
+#options .actions {
+  flex-wrap: wrap;
+}
+#options .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(190px, 100%), 1fr));
+}
+.scenario label {
+  min-width: 0;
+}
+#period {
+  font-weight: 600;
+  color: var(--green);
+}
+#results :is(th, td) {
+  padding: 11px 12px;
+  min-width: 135px;
+}
+#results thead th {
+  color: var(--ink);
+  font-weight: 650;
+}
+#results th:first-child {
+  position: sticky;
+  left: 0;
+  text-align: left;
+}
+#results p:last-child {
+  margin-bottom: 0;
+}
+#results .scroll-hint {
+  color: var(--green);
+  margin-bottom: 8px;
 }
 .saved {
   margin-bottom: 20px;
@@ -738,11 +766,10 @@ summary {
   td {
     padding-inline: 17px;
   }
-  .scenario,
-  #results .scenario {
-    grid-template-columns: repeat(3, 1fr);
+  .scenario {
+    grid-template-columns: repeat(5, 1fr);
   }
-  .scenario b {
+  .scenario > div {
     grid-column: 1/-1;
   }
 }
@@ -898,23 +925,30 @@ summary {
     max-width: 92%;
   }
   dialog,
-  .card:not(.statement),
-  #results .scenario {
+  .card:not(.statement) {
     padding: 18px 16px;
   }
-  .scenario,
-  #results .scenario {
+  .scenario {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
     font-size: 13px;
   }
-  #options .row label {
+  #options .row label:not(.check) {
     width: 45%;
   }
   .scenario label {
     font-size: 12px;
   }
-  .scenario button {
+  .scenario label:last-child, #options .actions button {
     grid-column: 1/-1;
+    width: 100%;
+  }
+  #results :is(th, td) {
+    min-width: 110px;
+    padding-inline: 6px;
+  }
+  #results th:first-child {
+    min-width: 90px;
   }
   .comparison {
     flex-wrap: wrap;
