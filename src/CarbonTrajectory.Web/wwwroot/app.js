@@ -106,6 +106,7 @@ function render() {
        }
        <button class="primary" data-do="add">${icon('add', 20)} Add usage</button></div></div>
        ${page !== 'ledger' && s?.incomplete ? '<p>Some meter readings are partial or unverified. Totals may be low. Enter billed kWh to include these fuels in comparisons.</p>' : ''}
+       ${page === 'scenarios' ? scenarios(s, book.plans, history, month) : ''}
        ${
          page === 'ledger' && history.size
            ? ledger()
@@ -113,9 +114,7 @@ function render() {
              ? `<div class="card empty">${icon('trend', 40)}
         <h2>No usage recorded for ${dateLabel(month)}</h2><p>Start with one bill or a fuel record. You can fill in the rest later.</p>
         <button class="primary" data-do="add">Add usage</button></div>`
-             : page === 'scenarios'
-               ? scenarios(s, book.plans)
-               : dashboard(s, history, range, comparisonOffset)
+             : page === 'overview' ? dashboard(s, history, range, comparisonOffset) : ''
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
   const options = main.querySelector('#options');
@@ -287,11 +286,11 @@ document.addEventListener('submit', async (e) => {
       const request = readChanges(fields, month);
       const { comparison } = await calculate(book.entries, request);
       if (!form.isConnected || revision !== String(new URLSearchParams(new FormData(form)))) return;
-      showOptions(comparison, fields, (option) => {
+      showOptions(comparison, fields, (option, startDate) => {
         const baseline = history.get(month);
         const period = comparison.householdEstimate ? [] :
           [...history.values()].filter((s) => s.usage.month <= month).slice(-comparison.months);
-        const plan = { month, baseline, period, option, months: comparison.months, budget: request.budget };
+        const plan = { month, startDate, baseline, period, option, months: comparison.months, budget: request.budget };
         const data = { ...book, plans: [...book.plans, plan] };
         localStorage.setItem(key(demo), JSON.stringify(data));
         book = data;

@@ -697,8 +697,18 @@ dialog .actions {
   border-top: 1px solid var(--stroke);
   padding: 18px 0;
 }
-#results {
-  margin-top: 28px;
+.plan-start, .goal-reading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 22px;
+}
+.plan-start {
+  margin: 18px 0;
+}
+.plan-start p {
+  flex: 1 1 250px;
+  margin: 0;
 }
 #options [hidden], #results [hidden] {
   display: none;
@@ -738,7 +748,103 @@ dialog .actions {
 }
 .saved {
   margin-bottom: 20px;
+}
+.saved .row {
+  flex-wrap: wrap;
+}
+.goal-reading {
+  padding: 14px 16px;
+  border-radius: 10px;
   background: #e4f7ef;
+  font-size: 14px;
+}
+.goal-reading b:last-child {
+  color: var(--green);
+}
+.saved summary {
+  margin: 16px 0;
+  font-size: 14px;
+}
+.saved dl {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 14px;
+}
+.saved dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+.saved dd {
+  margin: 4px 0 0;
+  font-weight: 600;
+}
+.goal-progress {
+  border-top: 1px solid var(--stroke);
+  padding-top: 5px;
+}
+.saved table {
+  min-width: 720px;
+}
+.saved :is(td, th) {
+  padding: 10px;
+}
+.goal-chart {
+  margin-top: 12px;
+}
+.goal-chart b {
+  color: var(--green);
+}
+.goal-chart strong {
+  color: #6454bd;
+}
+.goal-bars {
+  position: relative;
+  display: flex;
+  justify-content: space-around;
+  margin: 20px 0 36px 54px;
+  height: 120px;
+  border-bottom: 1px solid var(--stroke);
+  background: repeating-linear-gradient(to bottom, var(--stroke) 0 1px, transparent 1px 25%);
+}
+.goal-bars div {
+  position: relative;
+  flex: 1;
+  max-width: 62px;
+  text-align: center;
+}
+.goal-bars i, .goal-bars span {
+  position: absolute;
+  left: 23%;
+  width: 54%;
+  bottom: 0;
+  min-height: 3px;
+  border-radius: 4px 4px 0 0;
+  background: #07967d;
+}
+.goal-bars span {
+  background: #6454bd;
+  left: 10%;
+  width: 80%;
+  border-radius: 2px;
+  box-shadow: 0 0 0 1px white;
+}
+.goal-tick {
+  position: absolute;
+  right: calc(100% + 8px);
+  transform: translateY(50%);
+}
+.goal-bars div small {
+  position: absolute;
+  top: 106%;
+  left: 50%;
+  transform: translateX(-50%);
+}
+.goal-bars em {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  color: var(--muted);
 }
 summary {
   cursor: pointer;
@@ -774,6 +880,9 @@ summary {
   }
 }
 @media (max-width: 760px) {
+  .goal-bars:has(div:nth-of-type(8)) div:nth-of-type(even) small {
+    display: none;
+  }
   .wrap {
     width: 92%;
   }

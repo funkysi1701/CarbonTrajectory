@@ -7,12 +7,12 @@ This backlog tracks the remaining work from the [original plan](../PLAN.md) as r
 | Task | Outcome for the household |
 | --- | --- |
 | [01 · Compare actions within a budget](01-scenarios.md) ✓ | Enter miles or kWh and see which action saves the most carbon or money. |
-| [02 · Save goals and track progress](02-goals.md) | Check a later bill against a target that accounts for seasonal variation. |
+| [02 · Save goals and track progress](02-goals.md) ✓ | Check a later bill against a target that accounts for seasonal variation. |
 | [03 · Compare the same month across years](03-year-on-year.md) ✓ | See how much usage changed alongside emissions. |
 | [04 · Explain records and factors](04-data-quality.md) | Tell which figures came from bills, imports or estimates. |
 | [05 · Validate the pilot](05-pilot.md) | Complete the journey from a real bill to a follow-up statement. |
 
-Next, [save goals and track progress](02-goals.md) using the [£500 example](../PLAN.md#acceptance-example). Keep the ledger, scenario comparisons, saved snapshots, Octopus imports and local Aspire setup working as the prototype changes.
+Next, [explain records and factors](04-data-quality.md). Keep the ledger, scenario comparisons, saved snapshots, Octopus imports and local Aspire setup working as the prototype changes.
 
 ## After the pilot
 

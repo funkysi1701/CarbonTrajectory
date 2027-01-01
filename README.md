@@ -81,7 +81,7 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard, weather and scenario tests with Node.js 22.18 or later using `node tests/history.test.mjs` and `node tests/scenarios.test.mjs`. No npm packages are required.
+Run the dashboard, weather, scenario and goal tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
@@ -106,7 +106,17 @@ If a full year is unavailable, you can enter your own annual totals for the sele
 
 Net savings deduct extra running costs from avoided variable costs. Only annual comparisons show first-year cash benefit (net savings less upfront cost) and simple payback (upfront cost divided by positive annual net savings, shown in months). Payback assumes those savings continue.
 
-Save an option to set a target against the selected month's physical usage. Quantity targets use the equivalent percentage reduction. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
+## Save a goal and check progress
+
+Choose a **Plan start date** in **Scenarios**, then select **Save plan** on an affordable action. The default is the first day after the baseline month. Reporting starts with the first full calendar month. A start on 1 March includes March. A start on 2 March begins reporting in April. Older plans keep their original next-month start.
+
+Select a reporting month to see the target and reported usage. Expand **Saved plan details** for the original reduction, difficulty, baseline, budget, costs, expected savings and payback. **Earlier plans** keeps previous goals available. Ledger corrections update reported figures and leave the saved baseline and assumptions unchanged.
+
+- A recorded year uses each matching calendar month in the saved year. A quantity reduction uses the same percentage of each month's baseline, so higher-use months take a larger share. For example, a 10% reduction on July's 200 kWh gives a 180 kWh target. Reporting 190 kWh is 10 kWh above target.
+- A single-month plan repeats its fixed target. A household annual estimate is divided evenly over 12 months because it has no monthly pattern.
+- When petrol litres determine emissions, driving progress is measured in litres. A reduction in miles uses the equivalent percentage of fuel saved for the same car.
+
+The chart shows up to 12 reporting months. **Monthly reports** and cumulative differences cover the first reporting month through the selected month. Differences are reported values minus targets, using each report's factors and prices and the saved baseline's factors and prices for targets. Costs exclude upfront and extra running costs. Missing, incomplete or incompatible readings are skipped. A missing price leaves the cost difference unknown. Weather, travel and changing prices or factors can affect results independently of a plan.
 
 ## Compare seasons
 

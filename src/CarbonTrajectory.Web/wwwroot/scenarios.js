@@ -1,4 +1,5 @@
 import { names, symbol, kg, money, dateLabel, num, shift } from './dashboard.js';
+import { firstReport, planCard, reduction, payback } from './goals.js';
 
 const labels = { electricity: 'Use less electricity', gas: 'Use less gas', driving: 'Walk or cycle instead' };
 const input = (key, label, value, max = 1000000) =>
@@ -17,13 +18,15 @@ function editor({ category: c, unit }) {
   </div>`;
 }
 
-export function scenarios(statement, plans) {
+export function scenarios(statement, plans, history = new Map([[statement.usage.month, statement]]), end = statement.usage.month) {
+  const card = (plan, latest) => planCard(plan, history, end, labels[plan.option.change.category], latest);
   const last = plans.at(-1);
-  const complete = statement.lines.filter(l => !l.coverage);
   const earlier = plans.slice(0, -1).reverse();
-  const saved = (last ? progress(last, statement) : '') + (earlier.length
-    ? `<details><summary>Earlier plans (${earlier.length})</summary>${earlier.map(p => progress(p, statement, false)).join('')}</details>`
+  const saved = (last ? card(last, true) : '') + (earlier.length
+    ? `<details><summary>Earlier plans (${earlier.length})</summary>${earlier.map(p => card(p, false)).join('')}</details>`
     : '');
+  if (!statement) return saved;
+  const complete = statement.lines.filter(l => !l.coverage);
   if (!complete.length) return saved + '<button class="primary" data-do="edit">Edit usage</button>';
   return `${saved}<form id="options" class="card">
     <div class="row"><h2>Compare changes</h2>${input('budget', 'Upfront budget (£)', 500)}</div>
@@ -44,11 +47,23 @@ export function scenarios(statement, plans) {
       <button class="primary">Compare options</button>
     </div>
     <p role="alert"></p>
-  </form><section id="results" aria-live="polite"></section>`;
+  </form>
+  <div class="plan-start">
+    <label>Plan start date<input type="date" name="startDate" required min="${shift(end, 1)}" value="${shift(end, 1)}" aria-describedby="report-start"></label>
+    <p id="report-start" aria-live="polite"></p>
+  </div>
+  <section id="results" aria-live="polite"></section>`;
 }
 
 export function setupScenarios(form, statement, history) {
   const end = statement.usage.month;
+  const startDate = document.querySelector('[name=startDate]');
+  startDate.oninput = () => {
+    document.querySelector('#report-start').textContent = startDate.validity.valid
+      ? `First report · ${dateLabel(firstReport(startDate.value))}. Reporting starts with the first full calendar month on or after your start date.`
+      : `Choose a date from ${dateLabel(shift(end, 1))} onwards.`;
+  };
+  startDate.oninput();
   const year = Array.from({ length: 12 }, (_, i) => history.get(shift(end, -i)));
   const rows = statement.lines.filter(l => !l.coverage).map(line => {
     const lines = year.map(s => s?.lines.find(l => l.category === line.category));
@@ -102,25 +117,6 @@ export function setupScenarios(form, statement, history) {
   form.requestSubmit();
 }
 
-function progress(plan, current, latest = true) {
-  const { category, estimate } = plan.option.change;
-  const percent = plan.option.effectivePercent ?? plan.option.change.percent;
-  const baseline = plan.baseline.lines.find((l) => l.category === category);
-  const line = current.lines.find((l) => l.category === category);
-  const start = shift(plan.month, 1);
-  const target = baseline.quantity * (1 - percent / 100);
-  return `<section class="card saved"><h2>${latest ? 'Latest plan' : 'Earlier plan'} · ${labels[category]}</h2>
-      <p>${estimate ? 'Household estimate · Annual' : plan.months === 12 ? 'Expected annual' : 'Expected monthly'} savings of ${kg(plan.option.reductionKg)} kg CO₂e${plan.option.netSavings == null ? '' : ' and ' + money(plan.option.netSavings)} · ${money(plan.option.change.upfront)} upfront</p>
-      <p>From ${dateLabel(start)}, aim for ${num(percent, 4)}% less than ${dateLabel(plan.month)}.
-      Baseline ${num(baseline.quantity)} ${baseline.unit} · Target ${num(target)} ${baseline.unit}.</p>
-      ${
-        current.usage.month >= start && !line?.coverage && line?.unit === baseline.unit
-          ? `<b>${dateLabel(current.usage.month)} · ${num(line.quantity)} ${line.unit}, ${line.quantity === target ? 'on' : num(Math.abs(line.quantity - target)) + ' ' + line.unit + (line.quantity > target ? ' above' : ' below')} target</b>`
-          : `Select a month from ${dateLabel(start)} with ${names[category].toLowerCase()} recorded in ${baseline.unit} to check progress.`
-      }
-    </section>`;
-}
-
 export function readChanges(fields, end) {
   const changes = Object.keys(names)
     .filter(c => Number(fields.get(c)) > 0)
@@ -146,12 +142,6 @@ export function readChanges(fields, end) {
 }
 
 const cost = value => value == null ? 'Unknown' : money(value);
-function payback(option) {
-  if (option.netSavings == null) return 'Unknown';
-  if (option.paybackMonths == null) return 'None';
-  return option.paybackMonths === 0 ? 'Immediate' : num(option.paybackMonths) + ' months';
-}
-
 export function rankedOptions(options, fields) {
   const visible = options.filter(o => !fields.has('affordable') || o.affordable);
   if (fields.get('sort') === 'Money saved') {
@@ -166,7 +156,6 @@ export function comparisonTable(baseline, options, months) {
     options.map((o, i) => `<td>${value(o, i)}</td>`).join('')}</tr>`;
   const usage = activity => `${num(activity.quantity, 3)} ${activity.unit}${
     activity.miles == null ? '' : `<small>${num(activity.miles, 3)} miles</small>`}`;
-  const reduction = c => c.percent != null ? num(c.percent, 4) + '%' : num(c.quantity, 4) + ' ' + c.unit;
   return `<div class="scroll"><table aria-label="Independent changes compared with baseline">
     <thead><tr><th>Action</th><th>Baseline</th>${options.map(({ change: c }) =>
       `<th>${labels[c.category]}<small>Reduce by ${reduction(c)}</small></th>`).join('')}</tr></thead>
@@ -208,5 +197,8 @@ export function showOptions(comparison, fields, save) {
     </section>`;
   const table = results.querySelector('.scroll');
   if (table && table.scrollWidth > table.clientWidth) results.querySelector('.scroll-hint').hidden = false;
-  results.querySelectorAll('button').forEach(b => b.onclick = () => save(options[Number(b.dataset.index)]));
+  const startDate = document.querySelector('[name=startDate]');
+  results.querySelectorAll('button').forEach(b => b.onclick = () => {
+    if (startDate.reportValidity()) save(options[Number(b.dataset.index)], startDate.value);
+  });
 }
