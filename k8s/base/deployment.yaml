@@ -25,6 +25,9 @@ spec:
         - name: carbontrajectory
           image: registry.funkysi1701.com/funkysi1701/carbontrajectory
           imagePullPolicy: IfNotPresent
+          env:
+            - name: Octopus__HttpsHost
+              value: carbontrajectory.funkysi1701.com
           securityContext:
             allowPrivilegeEscalation: false
             capabilities:

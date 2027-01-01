@@ -1,6 +1,5 @@
 using CarbonTrajectory.Core;
 using CarbonTrajectory.Web;
-using System.Net;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddHealthChecks();
@@ -11,6 +10,7 @@ builder.Services.AddHttpClient<OctopusClient>(client =>
 }).RemoveAllLoggers().ConfigurePrimaryHttpMessageHandler(() =>
     new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
 var app = builder.Build();
+var octopusHost = app.Configuration["Octopus:HttpsHost"];
 app.UseDefaultFiles();
 app.UseStaticFiles();
 app.MapHealthChecks("/healthz");
@@ -18,9 +18,8 @@ app.MapHealthChecks("/healthz");
 app.MapPost("/api/octopus/preview", async (OctopusRequest request, OctopusClient octopus, HttpContext context) =>
 {
     context.Response.Headers.CacheControl = "no-store";
-    if (context.Connection.RemoteIpAddress is not { } ip || !IPAddress.IsLoopback(ip) ||
-        context.Request.Host.Host is not ("localhost" or "127.0.0.1" or "[::1]"))
-        return Results.BadRequest("Open Carbon Trajectory on localhost to use Octopus.");
+    if (!OctopusAccess.Allowed(context, octopusHost))
+        return Results.BadRequest("Use the HTTPS site on your home network or localhost to import Octopus usage.");
 
     try
     {

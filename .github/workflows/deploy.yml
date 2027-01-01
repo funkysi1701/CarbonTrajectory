@@ -26,6 +26,7 @@ jobs:
         with:
           node-version: 26
       - run: dotnet test tests/CarbonTrajectory.Core.Tests --configuration Release
+      - run: dotnet test tests/CarbonTrajectory.Web.Tests --configuration Release
       - run: node --test tests/*.test.mjs
 
   deploy:

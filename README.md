@@ -18,7 +18,9 @@ Data stays in browser local storage for this site and browser profile. Clearing 
 
 ## Local Kubernetes deployment
 
-Open [Carbon Trajectory](https://carbontrajectory.funkysi1701.com) on the LAN. The HTTPS site has its own browser storage, separate from localhost. For Octopus imports, use the localhost app above. The LAN site does not accept Octopus credentials.
+Open [Carbon Trajectory](https://carbontrajectory.funkysi1701.com) on the LAN. Octopus imports work here and on localhost. Each site has its own browser storage, so saved readings, plans and Octopus details do not sync between them.
+
+The deployment sets `Octopus__HttpsHost` to the LAN hostname. Traefik terminates HTTPS and sets `X-Forwarded-Proto`. Keep the ingress NetworkPolicy in place so only Traefik can reach the pod. Without this setting the preview API accepts only loopback requests.
 
 The [main overlay](k8s/overlays/main/kustomization.yaml) runs one stateless web pod on the same k3s cluster as Money. It uses the existing `main/registry-secret`, Traefik's `nginx` ingress class and the `letsencrypt-prod` issuer. The Pi-hole record points to `192.168.2.7`. Keep this hostname private.
 
@@ -45,7 +47,7 @@ docker login registry.funkysi1701.com &&
 
 ## Import Octopus Energy usage
 
-1. Open **Ledger → Import from Octopus** on localhost. Have your Octopus account number and an API key from [Developer settings](https://octopus.energy/dashboard/developer/) ready. Enter them only in the local app.
+1. Open **Ledger → Import from Octopus** on the [LAN site](https://carbontrajectory.funkysi1701.com/#ledger) or [localhost](http://localhost:5187/#ledger). Enter your Octopus account number and an API key from [Developer settings](https://octopus.energy/dashboard/developer/).
 2. Pick an end month and a period of 1, 3, 6, 12, 24, 36 or 60 completed months, or **All available history**. The default 24 months covers two consecutive years. Choose **Direct Debit** (the default), **Non-Direct Debit** or **Skip prices**. Pick the payment method that applied during that period. Choose the gas meter type or skip gas if unsure.
 3. Select **Preview usage**. Check kWh and £/kWh against a bill, then **Save selected**. Readings and rates have separate tick boxes. To add missing rates to earlier imports, repeat the import for those months and leave saved readings unticked. Saved values are replaced only when selected. The import goes into **My household** and preserves driving records and plans.
 
@@ -71,7 +73,7 @@ The import requires one current property and at most one import supply per selec
 
 **Remember my Octopus details in this browser** is on by default. After a successful preview, the next import fills in your account number and masked API key. Choose **Forget details** to remove both immediately without affecting household records. Unticking the option removes any saved details after the next successful preview.
 
-Use this only in a trusted browser profile. The app stores the encrypted details and a non-exportable browser key together in IndexedDB, separately from household records. Anyone using this browser profile or code running on this site can reuse the credentials. Each preview sends them to the local server, which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The server does not save credentials or raw readings.
+Use this only in a trusted browser profile. The app stores the encrypted details and a non-exportable browser key together in IndexedDB, separately from household records. Anyone using this browser profile or code running on this site can reuse the credentials. Each preview sends them to the server running Carbon Trajectory (the LAN server over HTTPS or localhost), which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The server does not save credentials or raw readings.
 
 ## Build and test
 

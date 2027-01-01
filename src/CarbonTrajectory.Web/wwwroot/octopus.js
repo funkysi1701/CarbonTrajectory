@@ -14,9 +14,14 @@ export function keepSources(entry, previous) {
   }
 }
 
+export function canImportOctopus({ hostname, origin }) {
+  return ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ||
+    origin === 'https://carbontrajectory.funkysi1701.com';
+}
+
 export async function importOctopus(dialog, modal, loadHome, saveHome) {
-  if (!['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) {
-    modal('Import from Octopus', '<p>Open Carbon Trajectory on localhost to import usage.</p>');
+  if (!canImportOctopus(location)) {
+    modal('Import from Octopus', '<p>Use the HTTPS site on your home network or localhost to import Octopus usage.</p>');
     return;
   }
   const today = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/London' });
@@ -132,7 +137,7 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
       const rows = await response.json().catch(() => null);
       if (!dialog.open || !form.isConnected) return;
       if (!response.ok || !Array.isArray(rows))
-        throw Error(typeof rows === 'string' ? rows : 'Could not load Octopus readings. Check the local app is running.');
+        throw Error(typeof rows === 'string' ? rows : 'Could not load Octopus readings. Check your connection and try again.');
       let warning = '';
       try {
         if (fields.remember.checked) {
