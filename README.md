@@ -83,7 +83,7 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard, weather, scenario and goal tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
+Run the dashboard, weather, scenario, goal and record tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
@@ -92,9 +92,17 @@ To run the web project on its own, use `dotnet run --project src/CarbonTrajector
 Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 litres of petrol at £1.50/litre for a month in 2026. The statement should show £140.00 and 200.3 kg CO₂e. Entering 300 miles alongside the fuel should leave the totals unchanged.
 
 - Use billed kWh and decimal pounds per unit. Leave unknown values blank. Explicit zeroes count as recorded usage.
-- For a single petrol car, fuel takes priority. Mileage alone uses an average petrol car and leaves fuel cost unknown. Mark fuel purchases when receipts stand in for consumption.
+- Enter petrol and mileage for the same car and month. Litres take priority. Mileage alone uses an average petrol car and leaves fuel cost unknown.
 - Select a category to inspect the factors. The chart covers recorded categories only. Gaps indicate missing months. Different months can have different coverage.
 - The overview defaults to **vs last year**. Select **vs last month** for a shorter comparison. The changes use only categories complete in both periods. The tracked total still includes all recorded categories. Zero baselines show an absolute difference.
+
+## Check sources and calculations
+
+In **Add usage** or **Edit usage**, choose a source and tick **Estimated** separately for electricity, gas, petrol and mileage. Choose **Receipts** for fuel purchases. Receipts and gas converted from cubic metres count as estimates. An odometer reading can be measured even when emissions are estimated from mileage alone.
+
+Changing a price or another activity keeps the original Octopus source, coverage and gas conversion details. Entering corrected kWh replaces those details for that fuel. Choose **Bill** when you have checked the value against your statement. Older entries retain their original estimate flags and show **Source unknown** where no source was recorded.
+
+Select a category in **Overview** to see how the result was calculated. The details include the government publication, edition, flat-file worksheet row, scope, unit and factor value. **Saved plan details** uses the factors stored with the plan. Older plans may lack row numbers or the original decimal text.
 
 ## Compare changes within a budget
 

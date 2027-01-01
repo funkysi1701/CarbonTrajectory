@@ -1,4 +1,5 @@
 import { dateLabel, kg, money, num, shift } from './dashboard.js';
+import { factorDetails } from './records.js';
 
 export function firstReport(startDate) {
   const month = startDate.slice(0, 7) + '-01';
@@ -75,6 +76,7 @@ function assumptions(plan, progress) {
   const annual = months === 12;
   const statements = seasonal ? plan.period : [plan.baseline];
   const lines = statements.map(s => lineFor(s, change.category));
+  const factors = new Set(statements.map((s, i) => factorDetails(s, lines[i])).filter(Boolean));
   const usage = estimate ? estimate.quantity :
     lines.every(l => l && !l.coverage && l.unit === unit) ? lines.reduce((total, l) => total + l.quantity, 0) : null;
   const miles = estimate ? estimate.miles : unit === 'litres' && statements.every(s => s.usage.miles != null)
@@ -104,6 +106,7 @@ function assumptions(plan, progress) {
     </dl>
     ${usage == null ? '' : `<p>${estimate ? 'Estimated year' : seasonal ? 'Saved year' : 'Saved month'} · ${quantity(usage, unit)}${miles != null ? ' · ' + quantity(miles, 'miles') : ''}
       · Target ${quantity(usage * (100 - percent) / 100, unit)}</p>`}
+    ${factors.size ? `<b>Saved factors</b>${[...factors].join('')}` : ''}
     </details>`;
 }
 

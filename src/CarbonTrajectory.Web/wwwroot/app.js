@@ -1,7 +1,8 @@
 import { icon } from './icons.js';
 import { dashboard, names, coverageLabel, dateLabel, shift, num, kg, money } from './dashboard.js';
 import { scenarios, setupScenarios, readChanges, showOptions } from './scenarios.js';
-import { importOctopus, keepSources } from './octopus.js';
+import { importOctopus } from './octopus.js';
+import { readEntry, setupSources, sourceControls, sourceLabel, readingKey, factorDetails } from './records.js';
 import { renderWeather } from './weather.js';
 
 const main = document.querySelector('main'),
@@ -20,6 +21,11 @@ const demoEntries = () =>
       electricity: [335, 326, 332, 295, 285, 281, 270, 264, 270, 267, 260, 241][i] + (index < 12 ? 20 : 0),
       petrol: [65, 57, 52, 68, 47, 49, 39, 50, 41, 55, 43, 38][i],
       miles: [524, 441, 432, 564, 385, 400, 310, 401, 320, 441, 343, 305][i],
+      vehicle: { type: 'Car', fuel: 'Petrol' },
+      electricityOrigin: { source: 'Demo', estimated: false },
+      gasOrigin: { source: 'Demo', estimated: false },
+      petrolOrigin: { source: 'Demo', estimated: false },
+      milesOrigin: { source: 'Demo', estimated: false },
       electricityPrice: 0.245,
       gasPrice: 0.062,
       petrolPrice: 1.43,
@@ -143,41 +149,61 @@ function edit(date, sample) {
       <label>Statement month<input required name="month" type="month" min="1900-01" max="${now.slice(0, 7)}" value="${date.slice(0, 7)}"></label>
       <div class="fields">
         ${field('Electricity', 'electricity', 'kWh')}${field('Electricity rate', 'electricityPrice', '£/kWh', true)}
-        ${field('Natural gas', 'gas', 'kWh')}${field('Gas rate', 'gasPrice', '£/kWh', true)}
-        ${field('Petrol', 'petrol', 'litres')}${field('Petrol price', 'petrolPrice', '£/litre', true)}
-        ${field('Car mileage', 'miles', 'miles')}
-        <small>One petrol car. Mileage estimates emissions only when litres are blank.</small>
+        ${sourceControls(entry, 'electricity', 'Electricity')}
       </div>
-      <label class="check"><input type="checkbox" name="estimated" ${entry.estimated ? 'checked' : ''}> These figures are estimates</label>
-      <label class="check"><input type="checkbox" name="purchasedFuel" ${entry.purchasedFuel ? 'checked' : ''}> Petrol is based on receipts</label>
+      <div class="fields">
+        ${field('Natural gas', 'gas', 'kWh')}${field('Gas rate', 'gasPrice', '£/kWh', true)}
+        ${sourceControls(entry, 'gas', 'Gas')}
+      </div>
+      <b>One petrol car</b>
+      <small>Enter litres and miles for the same car and month. Choose Receipts to estimate consumption from fuel purchases.</small>
+      <div class="fields">
+        ${field('Petrol', 'petrol', 'litres')}${field('Petrol price', 'petrolPrice', '£/litre', true)}
+        ${sourceControls(entry, 'petrol', 'Petrol')}
+      </div>
+      <div class="fields">
+        ${field('Car mileage', 'miles', 'miles')}
+        <small>Mileage estimates emissions only when litres are blank.</small>
+        ${sourceControls(entry, 'miles', 'Mileage')}
+      </div>
       <div class="row actions">${existing ? `<button type="button" class="danger" data-do="delete" data-value="${date}">${icon('trash')} Delete</button>` : '<span></span>'}
       <button class="primary">Save usage</button></div>
     </form>`,
   );
+  setupSources(dialog.querySelector('#entry'), entry);
   dialog.querySelector('[name=month]').onchange = (e) => {
     if (e.target.value && e.target.validity.valid) edit(e.target.value + '-01', sample);
   };
 }
+function calculation(statement, line) {
+  const { usage } = statement;
+  const key = readingKey(line);
+  let note = '';
+  if (line.category === 'driving') {
+    note = `<small>Vehicle · ${usage.vehicle?.type ?? 'Car'} · Fuel · ${usage.vehicle?.fuel ?? 'Petrol'}</small>`;
+    if (key === 'miles') note += '<small>Without litres, emissions are estimated from an average petrol car. Fuel cost is unknown.</small>';
+    else if (usage.miles != null) note += `<small>${num(usage.miles, 3)} miles · ${sourceLabel(usage, 'miles')}. Only litres count towards emissions for this car and month.</small>`;
+    if (usage.purchasedFuel) note += '<small>Fuel purchases may differ from consumption.</small>';
+  }
+  return `<section class="calculation">
+    <b>${names[line.category]}</b> · ${sourceLabel(usage, key)}
+    ${line.coverage ? `<small>${coverageLabel(line.coverage)} · Check billed usage</small>` : ''}
+    ${note}
+    <p>${num(line.quantity, 6)} ${line.unit} × ${line.factorValue ?? line.factor} = ${kg(line.kg)} kg CO₂e
+    ${line.unitPrice != null ? `<br>£${num(line.unitPrice, 8)}/${line.unit === 'kWh' ? 'kWh' : 'litre'} · ${money(line.cost)}` : ''}</p>
+    ${factorDetails(statement, line)}
+  </section>`;
+}
+
 function about() {
   const s = history.get(month);
   modal(
     'How we calculate emissions',
     `<p>We multiply recorded usage by UK government factors to estimate kg of carbon dioxide equivalent (CO₂e). This covers grid electricity generation, direct gas combustion and driving one petrol car.</p>
-    ${
-      s
-        ? s.lines
-            .map(
-              (
-                l,
-              ) => `<p><b>${names[l.category]}</b><br>${num(l.quantity, 6)} ${l.unit} × ${l.factor} = ${kg(l.kg)} kg CO₂e
-       ${l.unitPrice != null ? `<br>£${num(l.unitPrice, 8)}/${l.unit === 'kWh' ? 'kWh' : 'litre'} · ${money(l.cost)}` : ''}</p>`,
-            )
-            .join('')
-        : ''
-    }
+    ${s?.fallback ? `<p>For ${dateLabel(s.usage.month)} we use the nearest available edition, ${s.factors.year} v${s.factors.version}.</p>` : ''}
+    ${s ? s.lines.map(line => calculation(s, line)).join('') : ''}
     ${s?.usage.gasCalorificValue ? `<p>Estimated Octopus gas in kWh = m³ × 1.02264 × ${s.usage.gasCalorificValue} MJ/m³ ÷ 3.6. Check against your bill.</p>` : ''}
-    <p>Use billed gas kWh where available. We use average blended petrol. Petrol litres take priority over mileage. Without litres we use the average petrol car per mile. Fuel purchases can differ from consumption. Costs exclude standing charges.</p>
-    ${s ? `<a class="link" href="${s.factors.source}" target="_blank" rel="noopener">UK government factors · ${s.factors.year} v${s.factors.version} ↗</a>` : ''}`,
+    <p>Use billed gas kWh where available. Costs exclude standing charges. Worksheet rows refer to the government flat file.</p>`,
   );
 }
 document.querySelector('#profile').onclick = () =>
@@ -267,14 +293,8 @@ document.addEventListener('submit', async (e) => {
     } else if (form.id === 'entry') {
       const sample = form.dataset.sample === 'true',
         data = load(sample);
-      const entry = {
-        month: fields.get('month') + '-01',
-        estimated: fields.has('estimated'),
-        purchasedFuel: fields.has('purchasedFuel'),
-      };
-      for (const input of form.querySelectorAll('[type=number]'))
-        if (input.value !== '') entry[input.name] = input.valueAsNumber;
-      keepSources(entry, data.entries.find((s) => s.month === entry.month));
+      const previous = data.entries.find(s => s.month === fields.get('month') + '-01');
+      const entry = readEntry(fields, previous);
       data.entries = data.entries
         .filter((s) => s.month !== entry.month)
         .concat(entry)

@@ -539,6 +539,27 @@ dialog::backdrop {
 dialog h2 {
   font-size: 22px;
 }
+dialog:has(#entry), dialog:has(.calculation) {
+  width: min(575px, 96%);
+}
+.calculation, #entry .fields {
+  border-top: 1px solid var(--stroke);
+  padding-top: 14px;
+  margin: 14px 0;
+}
+.calculation p {
+  margin: 6px 0;
+}
+.calculation small, .assumptions small {
+  margin-top: 5px;
+}
+#entry .fields {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  row-gap: 8px;
+}
+#entry .check input {
+  flex: none;
+}
 dialog .row {
   margin-bottom: 12px;
 }

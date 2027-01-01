@@ -1,18 +1,6 @@
 import { coverageLabel, dateLabel, num, shift } from './dashboard.js';
 import { forgetCredentials, loadCredentials, saveCredentials } from './octopus-credentials.js';
-
-// Keep the source through price or driving edits, but clear it on a manual correction.
-export function keepSources(entry, previous) {
-  if (previous?.octopusElectricity && previous.electricity === entry.electricity) {
-    entry.octopusElectricity = true;
-    entry.electricityCoverage = previous.electricityCoverage;
-  }
-  if (previous?.octopusGas && previous.gas === entry.gas) {
-    entry.octopusGas = true;
-    entry.gasCoverage = previous.gasCoverage;
-    entry.gasCalorificValue = previous.gasCalorificValue;
-  }
-}
+import { setImportedReading } from './records.js';
 
 export function canImportOctopus({ hostname, origin }) {
   return ['localhost', '127.0.0.1', '[::1]'].includes(hostname) ||
@@ -300,17 +288,7 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
         const addPrice = selected.has(id + 'Price') && result.unitPrice != null;
         if (!addUsage && !addPrice) continue;
         const entry = updated.get(row.month) ?? { month: row.month };
-        if (addUsage) {
-          entry[fuel] = result.kwh;
-          entry[fuel + 'Coverage'] = result.status === 'complete' ? undefined :
-            { covered: result.covered, expected: result.expected };
-          if (fuel === 'gas') {
-            entry.octopusGas = true;
-            entry.gasCalorificValue = cv;
-          } else {
-            entry.octopusElectricity = true;
-          }
-        }
+        if (addUsage) setImportedReading(entry, fuel, result, cv);
         if (addPrice) entry[fuel + 'Price'] = result.unitPrice;
         last = row.month;
         updated.set(last, entry);

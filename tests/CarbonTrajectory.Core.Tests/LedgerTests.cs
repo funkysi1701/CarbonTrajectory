@@ -54,6 +54,74 @@ public class LedgerTests
     }
 
     [Fact]
+    public void EachReadingHasItsOwnOriginAndOnlyOneDrivingLine()
+    {
+        var usage = new Usage(End, 200, 500, 40, 300, ElectricityOrigin: new("Bill", false),
+            GasOrigin: new("Meter", true), PetrolOrigin: new("Receipts", false),
+            MilesOrigin: new("Odometer", false), Vehicle: new("Car", "Petrol"));
+        var s = Statement.Calculate(usage, Fixture);
+        Assert.Equal(new[] { false, true, true }, s.Lines.Select(l => l.Estimated));
+        Assert.True(s.Usage.PurchasedFuel);
+        Assert.Equal(Statement.Calculate(usage with { Miles = null }, Fixture).Kg, s.Kg);
+        var mileage = Statement.Calculate(usage with { Petrol = null }, Fixture);
+        Assert.False(mileage.Usage.MilesOrigin!.Estimated);
+        Assert.True(mileage.Lines.Last().Estimated);
+        Assert.Throws<ArgumentException>(() =>
+            Statement.Calculate(usage with { Vehicle = new("Car", "Diesel") }));
+    }
+
+    [Fact]
+    public void LegacyFlagsRemainAvailableWithoutOverridingNewReadings()
+    {
+        var old = Statement.Calculate(new(End, 200, 500, 40, 300, Estimated: true, PurchasedFuel: true,
+            GasCalorificValue: 39.2m, ElectricityCoverage: new(1400, 1488), OctopusElectricity: true,
+            ElectricityOrigin: new("Octopus", false)));
+        Assert.Equal(new ReadingOrigin("Unknown", true), old.Usage.MilesOrigin);
+        Assert.Equal(new ReadingOrigin("Receipts", true), old.Usage.PetrolOrigin);
+        Assert.Equal(new ReadingOrigin("Octopus", true), old.Usage.GasOrigin);
+        Assert.Equal(new Vehicle("Car", "Petrol"), old.Usage.Vehicle);
+        Assert.False(old.Lines[0].Estimated);
+        Assert.Equal(1400, old.Lines[0].Coverage!.Covered);
+        var converted = Statement.Calculate(new(End, Gas: 20, GasCalorificValue: 39.2m));
+        Assert.True(converted.Lines.Single().Estimated);
+    }
+
+    [Theory]
+    [InlineData(2016, 1658, 54, 238, 918)]
+    [InlineData(2017, 1930, 54, 238, 1110)]
+    [InlineData(2018, 1930, 54, 238, 1110)]
+    [InlineData(2019, 1930, 54, 238, 1110)]
+    [InlineData(2020, 1930, 54, 238, 1110)]
+    [InlineData(2021, 1974, 70, 270, 1154)]
+    [InlineData(2022, 2854, 82, 282, 1612)]
+    [InlineData(2023, 2850, 83, 283, 1616)]
+    [InlineData(2024, 3066, 83, 283, 1832)]
+    [InlineData(2025, 3066, 83, 283, 1832)]
+    [InlineData(2026, 3066, 83, 283, 1832)]
+    public void EditionsIdentifyPublishedWorksheetRows(int year, int power, int gas, int petrol, int miles)
+    {
+        var factors = Factors.For(year);
+        Assert.Equal(new FactorRows(power, gas, petrol, miles), factors.Rows);
+        Assert.Equal("Factors by Category", factors.Worksheet);
+        Assert.EndsWith($"conversion-factors-{year}", factors.Source);
+    }
+
+    [Fact]
+    public void DecimalFactorTextAndFallbackSurviveCatalogueChanges()
+    {
+        var historical = Statement.Calculate(new(new(2023, 8, 1), 200));
+        Assert.Equal("0.20707428859060403", historical.Lines.Single().FactorValue);
+        Assert.Equal(41.414857718120806m, historical.Kg);
+        var saved = Statement.Calculate(new(End.AddYears(1), 200));
+        var updated = Statement.Calculate(saved.Usage, new(2027, "test", .1m, .2m, 2m, .3m));
+        Assert.False(updated.Fallback);
+        Assert.True(saved.Fallback);
+        Assert.Equal(2026, saved.Factors.Year);
+        Assert.Equal("1.2", saved.Factors.Version);
+        Assert.Equal("0.13096", saved.Lines.Single().FactorValue);
+    }
+
+    [Fact]
     public void MissingPriceIsDifferentFromFreeOrZeroUsage()
     {
         Assert.Null(Statement.Calculate(new(End, 2)).Cost);

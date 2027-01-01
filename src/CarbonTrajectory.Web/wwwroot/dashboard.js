@@ -1,5 +1,6 @@
 import { comparePeriods, differenceLabel } from './comparisons.js';
 import { icon } from './icons.js';
+import { readingKey, sourceLabel } from './records.js';
 
 export const names = { electricity: 'Electricity', gas: 'Natural gas', driving: 'Driving' };
 export const categories = Object.keys(names);
@@ -180,7 +181,8 @@ export function dashboard(s, history, range, offset = 12) {
         .map((c) => {
           const l = find(s, c);
           const change = usageChange(rows.find(r => r.category === c));
-          return `<tr><td><button class="detail" data-do="${l ? 'about' : 'edit'}">${symbol(c)}<span>${names[c]}${l?.estimated ? '<small>Estimated</small>' : ''}${l?.coverage ? `<small>${coverageLabel(l.coverage)}</small>` : ''}</span></button></td>
+          const source = l ? sourceLabel(s.usage, readingKey(l)) : '';
+          return `<tr><td><button class="detail" data-do="${l ? 'about' : 'edit'}">${symbol(c)}<span>${names[c]}${l ? `<small>${source}</small>` : ''}${l?.unit === 'miles' ? '<small>Estimated emissions</small>' : ''}${l?.coverage ? `<small>${coverageLabel(l.coverage)}</small>` : ''}</span></button></td>
          <td>${l ? num(l.quantity, 3) + ' ' + l.unit : '—'}${change === '—' ? '' : `<span class="mobile-change">${change}</span>`}</td><td>${money(l?.cost)}</td>
          <td>${l ? kg(l.kg) + ' kg' : '—'}</td><td class="change">${change}</td></tr>`;
         })
