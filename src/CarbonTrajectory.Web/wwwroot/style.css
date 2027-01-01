@@ -710,6 +710,61 @@ dialog .actions {
   box-shadow: 0 4px 22px #1234;
   z-index: 3;
 }
+.evidence {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.evidence .row, .observation {
+  flex-wrap: wrap;
+}
+.observation {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-top: 1px solid var(--stroke);
+  gap: 10px;
+  padding: 14px 0;
+}
+.observation small, .observation p {
+  margin: 4px 0 0;
+}
+.observation .controls {
+  width: auto;
+}
+.device-trial, #measurement-preview:not(:empty) {
+  background: #edf8f3;
+  padding: 14px;
+  border-radius: 10px;
+  margin-bottom: 14px;
+  overflow-wrap: anywhere;
+}
+.device-trial fieldset {
+  margin: 10px 0 0;
+  border: none;
+  min-width: 0;
+  padding: 0;
+}
+.device-trial p, #measurement-preview p {
+  margin: 4px 0;
+}
+#measurement [hidden] {
+  display: none;
+}
+#measurement label {
+  margin: 12px 0;
+  min-width: 0;
+}
+#measurement .check input {
+  flex: none;
+}
+#measurement .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(198px, 100%), 1fr));
+  margin: 10px 0;
+  gap: 12px;
+}
+#measurement .fields label {
+  margin: 0;
+}
 .scenario {
   display: grid;
   grid-template-columns: 2fr 1fr .85fr 1fr 1fr 1.2fr;

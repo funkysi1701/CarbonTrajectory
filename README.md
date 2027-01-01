@@ -75,6 +75,28 @@ The import requires one current property and at most one import supply per selec
 
 Use this only in a trusted browser profile. The app stores the encrypted details and a non-exportable browser key together in IndexedDB, separately from household records. Anyone using this browser profile or code running on this site can reuse the credentials. Each preview sends them to the server running Carbon Trajectory (the LAN server over HTTPS or localhost), which uses the [Octopus REST API](https://docs.octopus.energy/rest/guides/api-basics/) over HTTPS to discover meters and fetch readings. The server does not save credentials or raw readings.
 
+## Use Home Assistant evidence
+
+Choose the household first, then **Ledger → Add measurement**. Check a device during hours when nobody needs it, or check a whole month of grid imports against an electricity bill. Measurements stay in this browser, separate from the monthly ledger. You can keep using bills, Octopus and scenarios without Home Assistant.
+
+### Try a fictional download
+
+1. Choose **Home Assistant Energy CSV** and open [energy-fictional.csv](tests/fixtures/energy-fictional.csv). Select the screens and use **Office screens** as the local label.
+2. Choose 5 January 2026 from 18:00 to 21:00 UK time. Confirm coverage and select **Preview measurement**. The three hourly changes of 0.08, 0.12 and 0.10 kWh give **0.30 kWh**. The end time is excluded.
+3. Correct the inputs and preview again, cancel, or save. Saving the same device label and window again replaces the observation. The selected household keeps the label, UK window, duration, source, coverage and kWh. File contents and entity IDs stay out of storage. Use different labels for different plugs.
+
+The supported [Home Assistant Energy export](https://github.com/home-assistant/frontend/blob/dev/src/data/energy.ts) has a header starting with `entity_id,type,unit` followed by UTC interval starts such as `2026-01-05T18:00:00.000Z`. Each row contains **changes per interval**. Choose a `device_consumption` or `grid_consumption` row in Wh or kWh. Power, costs, exports and calculated totals are ignored. Use a small CSV up to 2 MB with at least two timestamps. The browser checks hourly coverage and also accepts UK daily grid totals for complete calendar months.
+
+### Measure and repeat
+
+If you have daily device totals, take a cumulative kWh reading at each end of the idle window instead. Under **Start and end counter readings**, 41.2 to 41.5 gives 0.30 kWh. **Measured energy total** accepts a meter's own total for the exact period. Use the following date for an overnight end. UK clock changes affect elapsed hours. Avoid ambiguous or skipped boundaries.
+
+Confirm that both boundaries were fresh and the meter stayed available. A file cannot reveal every outage or reset. Repeat uncertain measurements. Missing intervals, a falling counter and unfinished periods cannot be saved. A verified zero is valid. For grid checks, use the total imported from the grid over the UK calendar month. Wait for complete Octopus coverage before comparing. Review differences against the bill. Neither grid nor plug readings add to the ledger.
+
+With complete electricity usage selected, open **Scenarios** and choose a positive device measurement under **Electricity reduction**. Enter expected remaining kWh per window and the number of similar windows in the displayed period. For example, (0.30 − 0.05) × 20 gives 5 kWh. Both inputs are household assumptions. Only the reduction goes to the calculation endpoint. Saving the electricity plan keeps a local snapshot of the measurement and assumptions.
+
+After a change, choose **Repeat** in the ledger and adjust the dates. The app compares the last earlier window with the same label, local hours and duration. Check whether routines were comparable before drawing conclusions.
+
 ## Build and test
 
 ```sh
@@ -83,7 +105,7 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard, weather, scenario, goal and record tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
+Run the dashboard, weather, scenario, goal, record and energy tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 

@@ -1,5 +1,6 @@
 import { dateLabel, kg, money, num, shift } from './dashboard.js';
 import { factorDetails } from './records.js';
+import { savedTrial } from './evidence.js';
 
 export function firstReport(startDate) {
   const month = startDate.slice(0, 7) + '-01';
@@ -106,6 +107,7 @@ function assumptions(plan, progress) {
     </dl>
     ${usage == null ? '' : `<p>${estimate ? 'Estimated year' : seasonal ? 'Saved year' : 'Saved month'} · ${quantity(usage, unit)}${miles != null ? ' · ' + quantity(miles, 'miles') : ''}
       · Target ${quantity(usage * (100 - percent) / 100, unit)}</p>`}
+    ${savedTrial(plan.trial)}
     ${factors.size ? `<b>Saved factors</b>${[...factors].join('')}` : ''}
     </details>`;
 }

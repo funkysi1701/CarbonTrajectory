@@ -1,0 +1,4 @@
+entity_id,type,unit,2026-01-05T18:00:00.000Z,2026-01-05T19:00:00.000Z,2026-01-05T20:00:00.000Z
+sensor.example_screens,device_consumption,kWh,0.08,0.12,0.10
+sensor.example_lamp,device_consumption,Wh,3,0,2
+sensor.example_grid,grid_consumption,kWh,0.5,0.6,0.5

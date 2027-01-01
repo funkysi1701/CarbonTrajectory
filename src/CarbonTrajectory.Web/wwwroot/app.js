@@ -4,6 +4,7 @@ import { scenarios, setupScenarios, readChanges, showOptions } from './scenarios
 import { importOctopus } from './octopus.js';
 import { readEntry, setupSources, sourceControls, sourceLabel, readingKey, factorDetails } from './records.js';
 import { renderWeather } from './weather.js';
+import { measurements, renderEvidence, setupDeviceTrial } from './evidence.js';
 
 const main = document.querySelector('main'),
   dialog = document.querySelector('dialog');
@@ -112,6 +113,7 @@ function render() {
        }
        <button class="primary" data-do="add">${icon('add', 20)} Add usage</button></div></div>
        ${page !== 'ledger' && s?.incomplete ? '<p>Some meter readings are partial or unverified. Totals may be low. Enter billed kWh to include these fuels in comparisons.</p>' : ''}
+       ${page === 'ledger' ? '<div id="evidence"></div>' : ''}
        ${page === 'scenarios' ? scenarios(s, book.plans, history, month) : ''}
        ${
          page === 'ledger' && history.size
@@ -123,8 +125,14 @@ function render() {
              : page === 'overview' ? dashboard(s, history, range, comparisonOffset) : ''
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
+  const evidenceKey = key(demo) + '.evidence';
+  if (page === 'ledger') renderEvidence(main.querySelector('#evidence'), evidenceKey, history, modal,
+    demo ? 'Demo household' : 'My household');
   const options = main.querySelector('#options');
-  if (options) setupScenarios(options, s, history);
+  if (options) {
+    options.readTrial = setupDeviceTrial(options, measurements(evidenceKey));
+    setupScenarios(options, s, history);
+  }
   if (page === 'overview' && s)
     renderWeather(document.querySelector('#weather'), history, month, key(demo) + '.weather');
 }
@@ -304,6 +312,7 @@ document.addEventListener('submit', async (e) => {
     } else if (form.id === 'options') {
       const revision = String(new URLSearchParams(fields));
       const request = readChanges(fields, month);
+      const trial = form.readTrial?.();
       const { comparison } = await calculate(book.entries, request);
       if (!form.isConnected || revision !== String(new URLSearchParams(new FormData(form)))) return;
       showOptions(comparison, fields, (option, startDate) => {
@@ -311,6 +320,7 @@ document.addEventListener('submit', async (e) => {
         const period = comparison.householdEstimate ? [] :
           [...history.values()].filter((s) => s.usage.month <= month).slice(-comparison.months);
         const plan = { month, startDate, baseline, period, option, months: comparison.months, budget: request.budget };
+        if (trial && option.change.category === 'electricity') plan.trial = trial;
         const data = { ...book, plans: [...book.plans, plan] };
         localStorage.setItem(key(demo), JSON.stringify(data));
         book = data;

@@ -6,11 +6,11 @@ Follow the [product plan](../PLAN.md#next-pilot) in the order below. Task number
 
 | Order | Task | Outcome for the household |
 | --- | --- | --- |
-| 1 | [11 · Use Home Assistant evidence](11-home-assistant.md) | Identify one avoidable pattern in a monitored device and check it against whole-home consumption. |
+| 1 | [11 · Use Home Assistant evidence](11-home-assistant.md) ✓ | Identify one avoidable pattern in a monitored device and check it against whole-home consumption. |
 | 2 | [12 · Recommend and review an action](12-actions.md) | Choose between realistic changes to electricity, heating and travel, try one and check the result. |
 | 3 | [05 · Validate the pilot](05-pilot.md) | Demonstrate that a real household acted on the advice and could decide what to do next. |
 
-Start with a small export or manual reading. Keep live monitoring, device controls and alerts in Home Assistant. Preserve the Octopus import, ledger, manual scenarios, saved plans and local Aspire workflow.
+Next, [recommend and review an action](12-actions.md) using a [small export or manual reading](../README.md#use-home-assistant-evidence). Keep live monitoring, device controls and alerts in Home Assistant. Preserve the Octopus import, ledger, manual scenarios, saved plans and local Aspire workflow.
 
 ## Implemented foundations
 
