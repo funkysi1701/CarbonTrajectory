@@ -2,15 +2,27 @@
 
 *Change your direction. Reduce your impact.*
 
-Help UK individuals and households understand, manage and reduce their carbon footprint through measurable progress and evidence-based decisions. **No guilt, just progress.**
+> What can I do about climate change this week, how much difference could it make, and how will I know?
 
-## The first decision
+Help a UK household pick one change it can make, try it and decide whether to keep it. Lead with the action, its likely impact and the evidence behind it. Keep the statement available for anyone who wants to check the numbers. **No guilt, just progress.**
 
-> With £500 available, which change could cut our household emissions the most, what would it save us, and how would we know if it worked?
+## How Carbon Trajectory complements Home Assistant
 
-Combine the household records from **Climate Ledger** with the decision tools from **Green Decisions**. Start with one household using its own bills and driving records. The [personal finance analogy](https://github.com/funkysi1701/CarbonTrajectory) should feel familiar. Review a statement, compare options within a budget, choose a goal and check the next statement.
+| Household question | Where to answer it |
+| --- | --- |
+| What's running, when is the grid cleaner, and which socket can I switch off? | Home Assistant Climate, Appliances and Use less. Keep live readings, controls, notifications and daily plug goals there. |
+| What did the house and individual devices use and cost? | Home Assistant Energy for monitoring and history. Use bills or Octopus for the reconciled monthly ledger. |
+| Which change is worth my time and money? | Carbon Trajectory compares feasible changes across electricity, heating and travel in kg CO₂e and £ over the same period. |
+| Did the change stick and what should I try next? | Carbon Trajectory checks the saved prediction against later readings and the household's experience. |
 
-[WWF UK](https://www.wwf.org.uk/act/ways-to-take-action-for-climate) covers several footprint categories and offers challenges. [Cambridge Carbon Footprint](https://cambridgecarbonfootprint.org/charter/select-individual-actions/) highlights personalised actions. [Carbon Footprint Ltd](https://www.carbonfootprint.com/calculator.aspx?lang=en-GB&tab=3) supports annual comparisons. The opportunity to test is whether combining a household’s own consumption, spending limit and follow-up results helps people make a decision they would otherwise put off.
+## Next pilot
+
+1. **Find a changeable use.** Start with one completed month and one monitored device. For example, check what the office screens draw outside working hours. Ask which hours the household could actually avoid. Use [read-only Home Assistant evidence](tasks/11-home-assistant.md) alongside the ledger. Keep manual entry available.
+2. **Compare real choices.** Offer a [shortlist of practical actions](tasks/12-actions.md), including free options where feasible. Ask about routines, comfort, travel options and budget. Rank by estimated absolute carbon reduction over a common period. A recurring car journey may matter more than the appliance with the most visible data.
+3. **Make one commitment.** Give a first step, frequency, start date, expected change, assumptions and review date. For example, enable sleep on the office screens today and check the next week's out-of-hours kWh. Let the household edit, decline or choose a different action.
+4. **Review the evidence.** Compare similar days before and after, then check the next complete monthly statement. Show what changed, what remains uncertain and whether to keep, adapt or replace the action. [Validate with one household](tasks/05-pilot.md) before expanding the catalogue.
+
+Success means the household can explain why it chose an action, actually tries it and can make a follow-up decision. A result of “too little evidence” should say exactly what to measure next. Track confirmed changes separately from projected savings.
 
 ## MVP
 
@@ -22,14 +34,6 @@ Combine the household records from **Climate Ledger** with the decision tools fr
 | Track | Add the next month’s figures and review the trend. | Compare recorded consumption with the saved plan. Show year-on-year changes when matching periods are available. |
 
 Call the total **tracked household emissions**. The first release covers electricity, gas and petrol driving. Make missing categories and months visible. A household can start with one bill and add the rest later.
-
-## First build sequence
-
-1. **Sketch three screens.** Use the example below to draw a monthly statement, an option comparison with a budget control and a progress view. Check that someone can explain what is included, pick an action and say what they would record next month.
-2. **Build the calculation library and tests.** Use a small .NET solution with `CarbonTrajectory.Core` and `CarbonTrajectory.Core.Tests`. Start with the illustrative example below. Then verify and import the required rows from the [UK government conversion factors](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026) for the applicable reporting year. Keep data separate from formulas.
-3. **Deliver one working statement.** Add a mobile-friendly .NET web app. Support entering, saving, correcting and deleting monthly figures for one household. Show how each amount was calculated. Verify a saved statement against a manual calculation from a bill and fuel record.
-4. **Make the £500 decision work.** Add the three scenario types above. Let the household change the assumptions, filter by upfront cost and sort by estimated carbon savings or financial savings. Saving a plan must preserve the original figures and assumptions.
-5. **Close the loop.** Enter a second month, show plan versus reported usage and allow a new goal without changing history. Try the full flow with personal records before inviting other UK households to test it.
 
 ## Calculation rules
 
@@ -64,10 +68,13 @@ Test missing prices, an explicit zero, a missing month, duplicate fuel and milea
 
 ## What follows the pilot
 
+- **Expand the actions that matter.** Use trial results and declined actions to identify gaps. Where heating dominates, compare practical changes such as heating schedules, draught proofing, insulation or a heat pump with weather-adjusted demand and household quotes. Include any increase in electricity use.
+- **Use Home Assistant where it improves a decision.** Consider repeat imports after testing the file workflow. Evaluate shifting flexible demand separately from reducing consumption. A cheaper tariff or cleaner-looking time slot alone earns no carbon saving in the annual ledger.
 - **Electric car versus keeping the existing car.** Compare the same annual mileage, charging costs and incremental purchase cost. Distinguish running emissions from manufacturing impacts.
 - **Solar panels.** Model generation, self-consumption, exports and installation cost. Show how assumptions affect payback.
 - **Food and other categories.** Add a dietary scenario such as halving meat consumption once there is a credible baseline and evidence for substitutions.
-- **Easier data entry.** Review the existing money app for reusable integrations. Prioritise meter, utility and fuel data. Keep any Monzo spending estimates clearly labelled and prevent overlap with recorded consumption.
+- **Wider influence.** Where a household cannot make a change directly, offer a concrete next step such as requesting an insulation assessment from a landlord or proposing a workplace travel change. Track the response separately from measured household reductions.
+- **Easier data entry.** Prioritise missing evidence that could change a decision. Keep any spending estimates clearly labelled and prevent overlap with recorded consumption.
 
 ## Technical and identity decisions
 

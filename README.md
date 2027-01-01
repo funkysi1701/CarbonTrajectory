@@ -1,6 +1,6 @@
 # Carbon Trajectory
 
-A local prototype for comparing household emissions and spending in the UK. See the [product plan](PLAN.md) and [outstanding tasks](tasks/README.md).
+A local prototype for comparing UK household emissions, spending and reduction plans. The [next pilot](tasks/README.md#next-pilot) will use Home Assistant data to help choose a practical climate action and check the result. See the [product plan](PLAN.md).
 
 ## Run locally
 
