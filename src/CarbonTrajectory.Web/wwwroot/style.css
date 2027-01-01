@@ -236,12 +236,14 @@ dialog {
   font-weight: 500;
 }
 .comparison {
+  flex-wrap: wrap;
   font-size: 13px;
   color: var(--muted);
   gap: 8px;
   margin-top: 6px;
 }
 .delta {
+  white-space: nowrap;
   background: #e1f6ec;
   color: #067556;
   border-radius: 6px;
@@ -382,6 +384,46 @@ dialog {
 .statement {
   padding: 0;
   overflow: hidden;
+}
+.history {
+  margin-top: 20px;
+}
+.history .scroll {
+  overflow-x: auto;
+}
+.history table {
+  min-width: 500px;
+}
+#weather table {
+  min-width: 0;
+}
+.statement-tools, .history .row {
+  flex-wrap: wrap;
+}
+.statement-tools .tabs button {
+  width: auto;
+  padding-inline: 10px;
+}
+.chart-key {
+  margin-top: 8px;
+}
+.chart-key b {
+  color: #6454bd;
+}
+.history small, .change small {
+  margin-top: 4px;
+}
+#weather .fields {
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+}
+.mobile-change, button[hidden] {
+  display: none;
+}
+#weather a {
+  text-decoration: underline;
+}
+#weather [role=alert] {
+  color: #a54318;
 }
 .statement .row {
   padding: 22px 28px;
@@ -805,6 +847,14 @@ summary {
   }
   .change {
     display: none;
+  }
+  .mobile-change {
+    display: block;
+    margin-top: 4px;
+  }
+  .mobile-change .delta {
+    font-size: 11px;
+    padding: 2px 4px;
   }
   th,
   td {

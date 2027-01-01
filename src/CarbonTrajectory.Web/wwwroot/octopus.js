@@ -36,9 +36,11 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
       </small>
       <div class="fields">
         <label>Last month<input type="month" name="endMonth" required min="2000-01" max="${last}" value="${last}"></label>
-        <label>Period<select name="months">${[1, 3, 6, 12].map(n =>
-          `<option value="${n}" ${n === 12 ? 'selected' : ''}>${n} month${n === 1 ? '' : 's'}</option>`).join('')}</select></label>
+        <label>Period<select name="months">${[1, 3, 6, 12, 24, 36, 60].map(n =>
+          `<option value="${n}" ${n === 24 ? 'selected' : ''}>${n} month${n === 1 ? '' : 's'}</option>`).join('')}
+          <option value="all">All available history</option></select></label>
       </div>
+      <small>24 months gives two years to compare. All history starts with the first available reading at this property. Longer imports may take a few minutes.</small>
       <label>Unit prices<select name="paymentMethod">
         <option value="DIRECT_DEBIT">Direct Debit</option>
         <option value="NON_DIRECT_DEBIT">Non-Direct Debit</option>
@@ -112,7 +114,8 @@ export async function importOctopus(dialog, modal, loadHome, saveHome) {
     const request = {
       account: fields.account.value.trim().toUpperCase(),
       apiKey: fields.apiKey.value.trim(),
-      months: Number(fields.months.value),
+      allHistory: fields.months.value === 'all',
+      months: fields.months.value === 'all' ? 0 : Number(fields.months.value),
       endMonth: fields.endMonth.value + '-01',
       gasUnit: fields.gasUnit.value,
       paymentMethod: fields.paymentMethod.value,
@@ -191,8 +194,9 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
     const detail = result.kwh == null ? reasons[result.status] : complete ? 'Complete' : coverageLabel(result);
     const id = row.month + '-' + fuel;
     const title = dateLabel(row.month) + ' ' + fuel;
+    const repair = old != null && saved[fuel + 'Coverage'] && complete;
     const usage = result.kwh == null ? `<small>${detail}</small>` :
-      `<label><input type="checkbox" name="${id}" ${old == null && complete ? 'checked' : ''}
+      `<label><input type="checkbox" name="${id}" ${old == null && complete ? 'checked' : ''} ${repair ? 'data-repair' : ''}
         aria-label="${title} · ${detail}"> ${num(result.kwh, 3)} kWh<small>${detail}</small></label>`;
     let rate = '';
     if (prices && !['skipped', 'noMeter', 'beforeMove'].includes(result.status)) {
@@ -200,7 +204,7 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
       const selected = oldPrice == null && (applicable || (old == null && complete));
       rate = result.unitPrice == null ? '<small>Rate unavailable</small>' :
         `<label class="rate"><input type="checkbox" name="${id}Price" aria-label="${title} rate"
-          ${selected ? 'checked' : ''} ${applicable ? '' : 'data-needs-usage'}>
+          ${selected ? 'checked' : ''} ${applicable ? '' : 'data-needs-usage'} ${oldPrice == null ? 'data-missing' : ''}>
           £${num(result.unitPrice, 8)}/kWh${result.weighted ? '<small>Weighted</small>' : ''}</label>`;
       if (oldPrice != null) rate += `<small>Saved · £${num(oldPrice, 8)}</small>`;
     }
@@ -208,10 +212,11 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
   }
   modal(
     'Review Octopus usage',
-    `${available ? '<p>Save ticked values to <b>My household</b>. Select all includes replacements for saved values and any partial or unverified readings.</p>'
+    `<p>${dateLabel(rows[0].month)} – ${dateLabel(rows.at(-1).month)} · ${rows.length} months</p>
+    ${available ? '<p>New complete readings and missing rates are ticked. Select all also replaces saved values and includes partial or unverified readings.</p>'
       : '<p>No usable readings for this period. Try a different date range or enter the kWh from your bill.</p>'}
     ${prices ? `<p>${payment === 'DIRECT_DEBIT' ? 'Direct Debit' : 'Non-Direct Debit'} rates include VAT and exclude standing charges. Weighted rates use the matching readings. Check against your bill for discounts or smart charging.</p>` : ''}
-    ${results.some(r => r.status === 'empty') ? '<p>For “No readings”, check the dates and meter reading frequency in your Octopus account. We also request daily totals when a supply returns no data for the period.</p>' : ''}
+    ${results.some(r => r.status === 'empty') ? '<p>For “No readings”, check the dates and meter reading frequency in your Octopus account. We also request daily totals when a supply returns no data for a month.</p>' : ''}
     ${gaps ? '<p><b>Partial</b> shows the half-hours covered. Expand the missing count to see gaps in UK time. Totals exclude those periods.</p>' : ''}
     ${aggregates ? '<p><b>Unverified</b> totals come from longer intervals. Check them against your bill before saving.</p>' : ''}
     ${cv && available ? `<p>Gas is estimated using ${cv} MJ/m³.</p>` : ''}
@@ -231,6 +236,22 @@ function preview(dialog, modal, rows, cv, payment, loadHome, saveHome) {
   const selectAll = form.querySelector('#select-all');
   const button = form.querySelector('.primary');
   const values = [...form.querySelectorAll('tbody input')];
+  const repairs = values.filter(input => input.hasAttribute('data-repair'));
+  if (repairs.length) {
+    const repair = document.createElement('button');
+    repair.type = 'button';
+    repair.className = 'link';
+    repair.textContent = `Select complete replacements for ${repairs.length} incomplete readings`;
+    repair.onclick = () => {
+      for (const input of repairs) {
+        input.checked = true;
+        const price = form.elements.namedItem(input.name + 'Price');
+        if (price?.hasAttribute('data-missing')) price.checked = true;
+      }
+      updateSelection();
+    };
+    form.prepend(repair);
+  }
   // A rate can fill a blank on an existing entry, or accompany newly selected usage.
   // A weighted price belongs to the exact readings used to calculate it.
   function updateSelection(event) {

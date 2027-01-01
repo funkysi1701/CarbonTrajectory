@@ -10,6 +10,7 @@ public sealed class OctopusRequest
     public required string ApiKey { get; init; }
     public DateOnly EndMonth { get; init; }
     public int Months { get; init; }
+    public bool AllHistory { get; init; }
     public required string GasUnit { get; init; }
     public decimal? CalorificValue { get; init; }
     public string PaymentMethod { get; init; } = "DIRECT_DEBIT";
@@ -37,7 +38,10 @@ public sealed partial class OctopusClient(HttpClient http)
     private sealed record Point(string? Mpan, string? Mprn, bool IsExport, Meter[]? Meters, Agreement[]? Agreements);
     private sealed record Meter(string SerialNumber);
     private sealed record Page<T>(string? Next, T[] Results);
-    private sealed record Reading(DateTimeOffset IntervalStart, DateTimeOffset IntervalEnd, decimal? Consumption);
+    private sealed record Reading(DateTimeOffset IntervalStart, DateTimeOffset IntervalEnd, decimal? Consumption)
+    {
+        public bool Grouped { get; init; }
+    }
     private sealed record MeterData(string Status, Reading[] Readings, Agreement[]? Agreements = null);
 
     private static DateTimeOffset Start(DateOnly month) =>
@@ -48,8 +52,10 @@ public sealed partial class OctopusClient(HttpClient http)
         var now = DateTimeOffset.UtcNow;
         var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, London).DateTime);
         if (request.EndMonth.Day != 1 || request.EndMonth.Year < 2000 ||
-            request.EndMonth >= today.AddDays(1 - today.Day) || request.Months is < 1 or > 12)
-            throw new OctopusException("Choose up to 12 completed months.");
+            request.EndMonth >= today.AddDays(1 - today.Day) ||
+            (!request.AllHistory && (request.Months is < 1 or > 60 ||
+                request.EndMonth.AddMonths(1 - request.Months).Year < 2000)))
+            throw new OctopusException("Choose up to 60 completed months from January 2000 or all available history.");
         if (string.IsNullOrWhiteSpace(request.Account) || request.Account.Length > 64 ||
             request.Account.Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-') ||
             string.IsNullOrWhiteSpace(request.ApiKey) || request.ApiKey.Length > 512 || request.ApiKey.Contains(':'))
@@ -67,16 +73,51 @@ public sealed partial class OctopusClient(HttpClient http)
         if (homes?.Length != 1)
             throw new OctopusException("The import needs one current property on your Octopus account.");
 
-        var first = request.EndMonth.AddMonths(1 - request.Months);
-        var boundaries = Enumerable.Range(0, request.Months + 1).Select(i => Start(first.AddMonths(i))).ToArray();
         var home = homes[0];
+        var first = request.AllHistory ? new DateOnly(2000, 1, 1) : request.EndMonth.AddMonths(1 - request.Months);
+        if (request.AllHistory && home.MovedInAt is { } movedIn && movedIn > Start(first))
+        {
+            var local = TimeZoneInfo.ConvertTime(movedIn, London);
+            first = new DateOnly(local.Year, local.Month, 1);
+        }
+        if (first > request.EndMonth) throw new OctopusException("Choose a period after moving in.");
+        if (request.AllHistory)
+        {
+            var from = Start(first);
+            var until = Start(request.EndMonth.AddMonths(1));
+            var earliest = await FirstReading(home.ElectricityMeterPoints, "electricity", from, until, token, cancellation);
+            if (request.GasUnit != "skip")
+            {
+                var gas = await FirstReading(home.GasMeterPoints, "gas", from, until, token, cancellation);
+                if (gas < earliest) earliest = gas;
+            }
+            if (earliest == until) throw new OctopusException("No readings found through the selected month.");
+            var local = TimeZoneInfo.ConvertTime(earliest, London);
+            first = new DateOnly(local.Year, local.Month, 1);
+        }
+
+        // Bound memory and rate lookups to one year, even for a decade of half-hourly readings.
+        var rows = new List<OctopusMonth>();
+        for (var start = first; start <= request.EndMonth; start = start.AddMonths(12))
+        {
+            cancellation.ThrowIfCancellationRequested();
+            var count = Math.Min(12, (request.EndMonth.Year - start.Year) * 12 + request.EndMonth.Month - start.Month + 1);
+            rows.AddRange(await ReadPeriod(request, home, token, start, count, cancellation));
+        }
+        return rows.ToArray();
+    }
+
+    private async Task<OctopusMonth[]> ReadPeriod(OctopusRequest request, Property home, string token,
+        DateOnly first, int count, CancellationToken cancellation)
+    {
+        var boundaries = Enumerable.Range(0, count + 1).Select(i => Start(first.AddMonths(i))).ToArray();
         var electricity = await ReadMeters(home.ElectricityMeterPoints, "electricity", boundaries, token, cancellation);
         var gas = request.GasUnit == "skip" ? new MeterData("skipped", []) :
             await ReadMeters(home.GasMeterPoints, "gas", boundaries, token, cancellation);
         var powerRates = await ReadRates(electricity.Agreements, "electricity", boundaries[0], boundaries[^1], request.PaymentMethod, cancellation);
         var gasRates = await ReadRates(gas.Agreements, "gas", boundaries[0], boundaries[^1], request.PaymentMethod, cancellation);
 
-        return Enumerable.Range(0, request.Months).Select(i =>
+        return Enumerable.Range(0, count).Select(i =>
         {
             var month = first.AddMonths(i);
             var start = boundaries[i];
@@ -89,49 +130,81 @@ public sealed partial class OctopusClient(HttpClient http)
         }).ToArray();
     }
 
-    private async Task<MeterData> ReadMeters(Point[]? points, string fuel,
-        DateTimeOffset[] boundaries, string token, CancellationToken cancellation)
+    private static Point? ImportPoint(Point[]? points, string fuel)
     {
         var imports = points?.Where(p => !p.IsExport).ToArray() ?? [];
         if (imports.Length > 1)
             throw new OctopusException($"More than one {fuel} supply found. Enter this household’s usage manually.");
 
-        if (imports.Length == 0) return new("noMeter", []);
+        if (imports.Length == 0) return null;
         var point = imports[0];
         var id = fuel == "gas" ? point.Mprn : point.Mpan;
         if (string.IsNullOrEmpty(id) || !id.All(char.IsAsciiDigit))
             throw new OctopusException("Octopus did not return a valid meter point.");
 
-        var serials = (point.Meters ?? []).Select(m => m.SerialNumber)
-            .Where(s => !string.IsNullOrWhiteSpace(s) && s is not ("." or "..")).Distinct().ToArray();
-        if (serials.Length == 0) return new("noMeter", []);
+        return point;
+    }
 
-        // Never mix daily aggregates with individual readings for the same supply.
-        foreach (var grouping in new[] { "", "&group_by=day" })
+    private static string[] MeterPaths(Point point, string fuel) =>
+        (point.Meters ?? []).Select(m => m.SerialNumber)
+            .Where(s => !string.IsNullOrWhiteSpace(s) && s is not ("." or "..")).Distinct()
+            .Select(serial => $"{fuel}-meter-points/{(fuel == "gas" ? point.Mprn : point.Mpan)}/meters/{Uri.EscapeDataString(serial)}/consumption/")
+            .ToArray();
+
+    private async Task<DateTimeOffset> FirstReading(Point[]? points, string fuel, DateTimeOffset from,
+        DateTimeOffset until, string token, CancellationToken cancellation)
+    {
+        var point = ImportPoint(points, fuel);
+        if (point == null) return until;
+        var earliest = until;
+        foreach (var path in MeterPaths(point, fuel))
         {
-            var readings = new List<Reading>();
-            foreach (var serial in serials)
+            foreach (var grouping in new[] { "", "&group_by=day" })
             {
-                // A UK month has at most 1,490 half hours. Keep each query on one page
-                // so changes in ordering across requests cannot drop random intervals.
-                // A year of daily totals already fits on one page.
-                var step = grouping == "" ? 1 : boundaries.Length - 1;
-                for (var i = 0; i < boundaries.Length - 1; i += step)
+                var page = await Get<Page<Reading>>(path +
+                    $"?period_from={from.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&period_to={until.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}" +
+                    $"&order_by=period&page_size=1{grouping}", token, cancellation);
+                if (page.Results is not [var reading, ..]) continue;
+                if (reading.IntervalStart < earliest) earliest = reading.IntervalStart < from ? from : reading.IntervalStart;
+                if (earliest == from) return earliest;
+            }
+        }
+        return earliest;
+    }
+
+    private async Task<MeterData> ReadMeters(Point[]? points, string fuel,
+        DateTimeOffset[] boundaries, string token, CancellationToken cancellation)
+    {
+        var point = ImportPoint(points, fuel);
+        if (point == null) return new("noMeter", []);
+        var paths = MeterPaths(point, fuel);
+        if (paths.Length == 0) return new("noMeter", []);
+
+        var readings = new List<Reading>();
+        for (var i = 0; i < boundaries.Length - 1; i++)
+        {
+            var from = boundaries[i];
+            var until = boundaries[i + 1];
+            var initialCount = readings.Count;
+            // Older months may only have daily totals. Never mix them with individual
+            // readings from any meter on the same supply within that month.
+            foreach (var grouping in new[] { "", "&group_by=day" })
+            {
+                foreach (var meterPath in paths)
                 {
-                    var from = boundaries[i];
-                    var until = boundaries[i + step];
-                    var path = $"{fuel}-meter-points/{id}/meters/{Uri.EscapeDataString(serial)}/consumption/" +
+                    // A UK month has at most 1,490 half hours, so fits on one page.
+                    var path = meterPath +
                         $"?period_from={from.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}&period_to={until.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}" +
                         $"&page_size=1500{grouping}";
                     var batch = await ReadPages<Reading>(path, token, cancellation);
                     // Octopus can include the first interval of the next window.
-                    readings.AddRange(batch.Where(r => r.IntervalStart >= from && r.IntervalStart < until));
+                    foreach (var reading in batch.Where(r => r.IntervalStart >= from && r.IntervalStart < until))
+                        readings.Add(grouping == "" ? reading : reading with { Grouped = true });
                 }
+                if (readings.Count > initialCount) break;
             }
-            if (readings.Count > 0)
-                return new(grouping == "" ? "raw" : "daily", readings.OrderBy(r => r.IntervalStart).ToArray(), point.Agreements);
         }
-        return new("empty", [], point.Agreements);
+        return new("meter", readings.OrderBy(r => r.IntervalStart).ToArray(), point.Agreements);
     }
 
     private async Task<HashSet<T>> ReadPages<T>(string path, string? token, CancellationToken cancellation)
@@ -164,7 +237,7 @@ public sealed partial class OctopusClient(HttpClient http)
         var total = 0m;
         var flatPrice = rates.ConstantPrice(start, end);
         decimal? cost = 0;
-        var aggregate = meter.Status == "daily";
+        var aggregate = false;
         var invalid = false;
         foreach (var reading in meter.Readings)
         {
@@ -180,7 +253,7 @@ public sealed partial class OctopusClient(HttpClient http)
             if (from > previousEnd) gaps.Add(new(previousEnd, from));
             previousEnd = until;
             var slots = (int)((until - from).Ticks / halfHour);
-            aggregate |= slots > 1;
+            aggregate |= reading.Grouped || slots > 1;
             covered += slots;
             total += value.Value;
             if (value > 0 && flatPrice == null)

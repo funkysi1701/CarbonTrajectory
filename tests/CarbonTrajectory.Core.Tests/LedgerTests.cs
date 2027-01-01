@@ -31,6 +31,18 @@ public class LedgerTests
     }
 
     [Fact]
+    public void HistoricalEditionsPreserveReportingYearAndFallback()
+    {
+        for (var year = 2016; year <= 2026; year++)
+            Assert.Equal(year, Factors.For(year).Year);
+        Assert.Equal(2016, Factors.For(2015).Year);
+        Assert.Equal(.19338m, Factors.For(2022).Electricity);
+        Assert.Equal(.18290m, Factors.For(2024).Gas);
+        Assert.Equal(2.19352m, Factors.For(2021).Petrol);
+        Assert.Equal(.29103m, Factors.For(2019).Miles);
+    }
+
+    [Fact]
     public void MileageFallbackHasNoLitresCost()
     {
         var s = Statement.Calculate(new(End, Miles: 100, PetrolPrice: 1.5m));

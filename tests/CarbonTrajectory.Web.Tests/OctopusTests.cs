@@ -8,12 +8,13 @@ namespace CarbonTrajectory.Web.Tests;
 public class OctopusTests
 {
     private static OctopusRequest Request(string gasUnit = "skip", int month = 3, int months = 1,
-        string payment = "DIRECT_DEBIT") => new()
+        string payment = "DIRECT_DEBIT", bool allHistory = false) => new()
     {
         Account = "A-TEST",
         ApiKey = "fake",
         EndMonth = new DateOnly(2025, month, 1),
         Months = months,
+        AllHistory = allHistory,
         GasUnit = gasUnit,
         PaymentMethod = payment,
         CalorificValue = gasUnit == "m3" ? 39.2m : null
@@ -250,6 +251,77 @@ public class OctopusTests
         Assert.Equal(1752m, rows.Sum(r => r.Electricity));
         Assert.Equal(1752m, rows.Sum(r => r.Gas));
         Assert.All(rows, row => Assert.Null(row.ElectricityCoverage.Gaps));
+    }
+
+    [Theory]
+    [InlineData(24)]
+    [InlineData(36)]
+    [InlineData(60)]
+    public async Task HistoricalPeriodsIncludeEveryMonthAndKeepGaps(int months)
+    {
+        var client = Client(uri =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            var start = DateTimeOffset.Parse(query["period_from"]!);
+            var end = DateTimeOffset.Parse(query["period_to"]!);
+            if (start == DateTimeOffset.Parse("2024-02-01T00:00:00Z")) return Page([]);
+            return Page(Readings(start, (int)((end - start).TotalMinutes / 30), .1m));
+        });
+        var rows = await client.Preview(Request(month: 12, months: months), default);
+        Assert.Equal(months, rows.Length);
+        Assert.Equal(new DateOnly(2026 - months / 12, 1, 1), rows.First().Month);
+        Assert.Equal("empty", rows[^23].ElectricityCoverage.Status);
+        Assert.Equal(148.8m, rows.Last().Electricity);
+        Assert.Equal(149m, rows[^15].Electricity);
+    }
+
+    [Fact]
+    public async Task OlderDailyMonthStaysUnverifiedBesideACompleteMonth()
+    {
+        var client = Client(uri =>
+        {
+            var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+            var start = DateTimeOffset.Parse(query["period_from"]!);
+            if (start.Month == 3)
+            {
+                Assert.Null(query["group_by"]);
+                return Page(Readings(start, 1486));
+            }
+            if (query["group_by"] != "day") return Page([]);
+            return Page(Enumerable.Range(0, 28).Select(i => new
+            {
+                interval_start = start.AddDays(i),
+                interval_end = start.AddDays(i + 1),
+                consumption = 1m
+            }).ToArray());
+        });
+        var rows = await client.Preview(Request(months: 2), default);
+        Assert.Equal("aggregate", rows[0].ElectricityCoverage.Status);
+        Assert.Equal(28, rows[0].ElectricityCoverage.Kwh);
+        Assert.Equal("complete", rows[1].ElectricityCoverage.Status);
+    }
+
+    [Fact]
+    public async Task AllHistoryUsesEarliestSelectedSupplyInLondonTime()
+    {
+        var client = Client(uri =>
+        {
+            var gas = uri.AbsolutePath.Contains("/gas-");
+            var start = DateTimeOffset.Parse(gas ? "2023-07-31T23:00:00Z" : "2025-03-01T00:00:00Z");
+            if (uri.Query.Contains("order_by=period"))
+            {
+                Assert.Contains("page_size=1", uri.Query);
+                return Page(Readings(start, 1), "more");
+            }
+            return Page(Readings(start, 1));
+        });
+        var rows = await client.Preview(Request("kWh", allHistory: true), default);
+        Assert.Equal(20, rows.Length);
+        Assert.Equal(new DateOnly(2023, 8, 1), rows[0].Month);
+        Assert.Equal("partial", rows[0].GasCoverage.Status);
+        Assert.Equal("empty", rows[0].ElectricityCoverage.Status);
+        Assert.Single(await client.Preview(Request(allHistory: true), default));
+        await Assert.ThrowsAsync<OctopusException>(() => client.Preview(Request(months: 61), default));
     }
 
     [Fact]

@@ -2,6 +2,7 @@ import { icon } from './icons.js';
 import { dashboard, names, coverageLabel, dateLabel, shift, num, kg, money } from './dashboard.js';
 import { scenarios, readChanges, showOptions } from './scenarios.js';
 import { importOctopus, keepSources } from './octopus.js';
+import { renderWeather } from './weather.js';
 
 const main = document.querySelector('main'),
   dialog = document.querySelector('dialog');
@@ -10,16 +11,20 @@ const now = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1)).toISOSt
 const demoEnd = '2026-12-01';
 const pages = { overview: 'Household overview', ledger: 'Usage ledger', scenarios: 'Scenarios' };
 const demoEntries = () =>
-  [1680, 1460, 1290, 1340, 1020, 960, 810, 920, 710, 770, 670, 580].map((gas, i) => ({
-    month: shift(demoEnd, i - 11),
-    gas,
-    electricity: [335, 326, 332, 295, 285, 281, 270, 264, 270, 267, 260, 241][i],
-    petrol: [65, 57, 52, 68, 47, 49, 39, 50, 41, 55, 43, 38][i],
-    miles: [524, 441, 432, 564, 385, 400, 310, 401, 320, 441, 343, 305][i],
-    electricityPrice: 0.245,
-    gasPrice: 0.062,
-    petrolPrice: 1.43,
-  }));
+  [1800, 1570, 1390, 1040, 690, 370, 280, 300, 510, 980, 1350, 1610,
+    1680, 1460, 1290, 940, 620, 360, 210, 220, 410, 870, 1270, 1480].map((gas, index) => {
+    const i = index % 12;
+    return {
+      month: shift(demoEnd, index - 23),
+      gas,
+      electricity: [335, 326, 332, 295, 285, 281, 270, 264, 270, 267, 260, 241][i] + (index < 12 ? 20 : 0),
+      petrol: [65, 57, 52, 68, 47, 49, 39, 50, 41, 55, 43, 38][i],
+      miles: [524, 441, 432, 564, 385, 400, 310, 401, 320, 441, 343, 305][i],
+      electricityPrice: 0.245,
+      gasPrice: 0.062,
+      petrolPrice: 1.43,
+    };
+  });
 const key = (sample) => (sample ? 'ct.demo.v1' : 'ct.home.v1');
 function load(sample) {
   const data = JSON.parse(localStorage.getItem(key(sample)) || 'null');
@@ -30,6 +35,7 @@ let demo = localStorage.getItem('ct.active') !== 'home',
 let month = book.entries.at(-1)?.month ?? now,
   page,
   range = 12,
+  comparisonOffset = 12,
   history = new Map(),
   timer;
 function notice(text) {
@@ -109,10 +115,12 @@ function render() {
         <button class="primary" data-do="add">Add usage</button></div>`
              : page === 'scenarios'
                ? scenarios(s, book.plans)
-               : dashboard(s, history, range)
+               : dashboard(s, history, range, comparisonOffset)
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
   if (page === 'scenarios' && s) document.querySelector('#options')?.requestSubmit();
+  if (page === 'overview' && s)
+    renderWeather(document.querySelector('#weather'), history, month, key(demo) + '.weather');
 }
 function modal(title, body) {
   dialog.innerHTML = `<div class="row"><h2 id="dialog-title">${title}</h2><button aria-label="Close" data-do="close">${icon('close', 22)}</button></div>${body}<p role="alert"></p>`;
@@ -205,6 +213,10 @@ document.addEventListener('click', async (e) => {
         break;
       case 'month':
         month = v;
+        render();
+        break;
+      case 'compare':
+        comparisonOffset = Number(v);
         render();
         break;
       case 'range':

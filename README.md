@@ -12,15 +12,19 @@ aspire run
 
 Aspire starts the web app at [localhost:5187](http://localhost:5187) and prints a link to the Aspire dashboard. The dashboard shows the `web` resource, its health and logs. Press Ctrl+C to stop both. If you already have the web app running separately, stop it first to free port 5187.
 
-The first visit opens a fictional demo household with 12 months of usage. Select **Demo household → My household** to start empty, or choose **Add usage** to enter your own records directly. **Edit usage** changes the displayed household's figures.
+The first visit opens a fictional demo household with 24 months of usage. Select **Demo household → My household** to start empty, or choose **Add usage** to enter your own records directly. **Edit usage** changes the displayed household's figures.
 
 Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost. It has no accounts, cloud sync or backups.
 
 ## Import Octopus Energy usage
 
 1. Open **Ledger → Import from Octopus** on localhost. Have your Octopus account number and an API key from [Developer settings](https://octopus.energy/dashboard/developer/) ready. Enter them only in the local app.
-2. Pick the last completed month and a period of 1, 3, 6 or 12 months. Choose **Direct Debit** (the default), **Non-Direct Debit** or **Skip prices**. Pick the payment method that applied during that period. Choose the gas meter type or skip gas if unsure.
+2. Pick an end month and a period of 1, 3, 6, 12, 24, 36 or 60 completed months, or **All available history**. The default 24 months covers two consecutive years. Choose **Direct Debit** (the default), **Non-Direct Debit** or **Skip prices**. Pick the payment method that applied during that period. Choose the gas meter type or skip gas if unsure.
 3. Select **Preview usage**. Check kWh and £/kWh against a bill, then **Save selected**. Readings and rates have separate tick boxes. To add missing rates to earlier imports, repeat the import for those months and leave saved readings unticked. Saved values are replaced only when selected. The import goes into **My household** and preserves driving records and plans.
+
+**All available history** asks each selected meter for its earliest reading at the current property through the chosen end month. The search goes back to move-in or January 2000, whichever is later. The app then reads the period in batches of up to a year. Availability depends on Octopus and the meter history. For a long history, allow a few minutes. Use smaller periods if Octopus limits requests or your payment method or gas meter type changed.
+
+New complete readings and applicable missing prices are selected automatically. Use **Select complete replacements** to repair saved partial or unverified readings when complete data becomes available. Check the preview before saving. **Select all** also selects replacements for existing values and partial readings.
 
 The app matches each supply's tariff agreements to [Octopus historical unit rates](https://docs.octopus.energy/rest/guides/endpoints/#price-endpoints). It divides VAT-inclusive pence by 100 to get £/kWh. Standing charges are excluded. A single price covering the whole month can be applied to existing usage even if meter readings are missing.
 
@@ -34,7 +38,7 @@ The import requires one current property and at most one import supply per selec
 
 - **Partial** shows how many half-hours are covered. Expand the missing count in the preview for the start and end of each gap in UK time. The kWh reflect only usable readings. Gaps can make usage and emissions look lower.
 - The importer requests individual UK months so a full month fits on one page even in October. If an older import showed partial months, preview them again and tick the corrected kWh and rates to replace the saved figures.
-- **Unverified** means longer intervals cover the month, but the underlying half-hourly data cannot be checked. If no readings come back for the entire period, the app tries the API's daily grouping for that supply.
+- **Unverified** means longer intervals cover the month, but the underlying half-hourly data cannot be checked. If no readings come back for a month, the app tries the API's daily grouping for that supply.
 - You can tick individual partial or unverified figures to save them. They are flagged in the ledger and excluded from savings comparisons until you replace them with complete readings or correct the kWh manually.
 - **No readings** means no data for that fuel and month. Check your dates and [Octopus meter reading frequency](https://octopus.energy/blog/track-my-energy-use/). **Conflicting readings** indicates overlapping intervals. Neither case is treated as zero.
 
@@ -50,6 +54,8 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
+Run the dashboard and weather tests with Node.js 22.18 or later using `node tests/history.test.mjs`. No npm packages are required.
+
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
 ## Try one statement
@@ -59,13 +65,31 @@ Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 
 - Use billed kWh and decimal pounds per unit. Leave unknown values blank. Explicit zeroes count as recorded usage.
 - For a single petrol car, fuel takes priority. Mileage alone uses an average petrol car and leaves fuel cost unknown. Mark fuel purchases when receipts stand in for consumption.
 - Select a category to inspect the factors. The chart covers recorded categories only. Gaps indicate missing months. Different months can have different coverage.
-- The change versus last month compares categories with complete readings in both months. If either month lacks driving data, the comparison uses the shared energy categories. The tracked total still includes everything recorded for the selected month. If the previous total was zero, the change is shown in kg.
+- The overview defaults to **vs last year**. Select **vs last month** for a shorter comparison. The changes use only categories complete in both periods. The tracked total still includes all recorded categories. Zero baselines show an absolute difference.
 - In **Scenarios**, compare percentage reductions and change the £500 budget. The calculation uses a rolling year when all selected categories have 12 consecutive months. Otherwise it shows one month. Simple payback assumes the same average net savings continue.
 - Save an option to set a target against the selected month's physical usage. Select a later month with the same measurement unit to review progress. A change in usage alone does not establish what caused it.
 
+## Compare seasons
+
+Select a month in **Overview**. The dashed trend overlays the previous year's emissions on months with the same complete category coverage. The statement shows changes in usage, emissions and known variable costs. The same-month table lists historical readings and conversion factors. The rolling comparison needs 24 consecutive months of complete readings per category and compares the latest 12 with the preceding 12.
+
+**Weather-adjusted gas use** divides estimated heating kWh by heating degree days (HDD). The [UK weather series](https://www.gov.uk/government/statistics/energy-trends-section-7-weather) is bundled for offline use. It covers January 2002 through November 2026. The [December 2026 Energy Trends workbook](https://assets.publishing.service.gov.uk/media/6b22636fe5a4867a05ed270f/ET_7.1_DEC_26.xlsx) gives daily averages in **Data Heating Degree Days**. Multiply by the actual days in the month to obtain HDD. Missing months stay blank.
+
+For more local results, select a CSV file of daily mean temperatures in °C. Include one row per UK calendar day for each month being compared. For example, a file could start with
+
+```csv
+date,mean_c
+2025-01-01,4.2
+2025-01-02,5.1
+```
+
+The browser sums `max(0, 15.5 − daily mean °C)` for each complete month. Local data replaces the UK series until you choose **Use UK data**. No location or file is sent to a weather provider. The browser saves monthly HDD and the non-heating gas estimate separately for each household.
+
+The default non-heating estimate is zero. Enter estimated kWh/day for hot water and cooking to subtract that use before dividing by HDD. The result is sensitive to this assumption, especially in warm months. Incomplete gas readings, missing weather, zero HDD or an estimate exceeding consumption cannot yield a meaningful comparison. This indicator does not change the ledger or establish the cause of an efficiency change.
+
 ## Calculation sources
 
-The [factor catalogue](src/CarbonTrajectory.Core/Factors.cs) uses the UK government flat files for [2025 v1](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2025) and [2026 v1.2](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026). The table gives worksheet row numbers in **Factors by Category** and kg CO₂e per unit. Years outside this range use the nearest available year with a notice.
+The [factor catalogue](src/CarbonTrajectory.Core/Factors.cs) uses [UK government flat files from 2016 onwards](https://www.gov.uk/government/collections/government-conversion-factors-for-company-reporting). The two most recent editions are [2025 v1](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2025) and [2026 v1.2](https://www.gov.uk/government/publications/greenhouse-gas-reporting-conversion-factors-2026). Earlier editions and their worksheet rows are listed in the catalogue. The table gives 2025 and 2026 worksheet row numbers in **Factors by Category** and kg CO₂e per unit. Years outside this range use the nearest available year with a notice.
 
 | Activity | Row | Unit | 2025 | 2026 |
 | --- | ---: | --- | ---: | ---: |
