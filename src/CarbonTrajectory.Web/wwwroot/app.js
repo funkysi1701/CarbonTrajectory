@@ -4,6 +4,7 @@ import { scenarios, setupScenarios, readChanges, showOptions } from './scenarios
 import { importOctopus } from './octopus.js';
 import { readEntry, setupSources, sourceControls, sourceLabel, readingKey, factorDetails } from './records.js';
 import { renderWeather } from './weather.js';
+import { renderActions } from './action-view.js';
 import { measurements, renderEvidence, setupDeviceTrial } from './evidence.js';
 
 const main = document.querySelector('main'),
@@ -11,7 +12,7 @@ const main = document.querySelector('main'),
 const today = new Date();
 const now = new Date(Date.UTC(today.getFullYear(), today.getMonth(), 1)).toISOString().slice(0, 10);
 const demoEnd = '2026-12-01';
-const pages = { overview: 'Household overview', ledger: 'Usage ledger', scenarios: 'Scenarios' };
+const pages = { overview: 'Household overview', actions: 'What can I do this week?', ledger: 'Usage ledger', scenarios: 'Scenarios' };
 const demoEntries = () =>
   [1800, 1570, 1390, 1040, 690, 370, 280, 300, 510, 980, 1350, 1610,
     1680, 1460, 1290, 940, 620, 360, 210, 220, 410, 870, 1270, 1480].map((gas, index) => {
@@ -114,11 +115,12 @@ function render() {
        <button class="primary" data-do="add">${icon('add', 20)} Add usage</button></div></div>
        ${page !== 'ledger' && s?.incomplete ? '<p>Some meter readings are partial or unverified. Totals may be low. Enter billed kWh to include these fuels in comparisons.</p>' : ''}
        ${page === 'ledger' ? '<div id="evidence"></div>' : ''}
-       ${page === 'scenarios' ? scenarios(s, book.plans, history, month) : ''}
+       ${page === 'actions' ? '<div id="actions"></div>' : ''}
+       ${page === 'scenarios' ? scenarios(s, book.plans.filter(plan => plan.option), history, month) : ''}
        ${
          page === 'ledger' && history.size
            ? ledger()
-           : !s
+           : !s && page !== 'actions'
              ? `<div class="card empty">${icon('trend', 40)}
         <h2>No usage recorded for ${dateLabel(month)}</h2><p>Start with one bill or a fuel record. You can fill in the rest later.</p>
         <button class="primary" data-do="add">Add usage</button></div>`
@@ -126,6 +128,24 @@ function render() {
        }
        ${s?.fallback ? `<p>Using ${s.factors.year} UK factors for ${dateLabel(month)}. <button class="link" data-do="about">View details</button></p>` : ''}`;
   const evidenceKey = key(demo) + '.evidence';
+  if (page === 'actions') {
+    const root = main.querySelector('#actions');
+    renderActions(root, {
+      statement: s, month, history, book, modal, calculate,
+      devices: measurements(evidenceKey).filter(o => o.kind === 'device'),
+      weather: JSON.parse(localStorage.getItem(key(demo) + '.weather') || '{}'),
+      save(patch, message) {
+        if (!root.isConnected) throw Error('Reopen Actions for the selected household.');
+        const data = { ...book, ...patch };
+        localStorage.setItem(key(demo), JSON.stringify(data));
+        book = data;
+        if (message) {
+          render();
+          notice(message);
+        }
+      },
+    });
+  }
   if (page === 'ledger') renderEvidence(main.querySelector('#evidence'), evidenceKey, history, modal,
     demo ? 'Demo household' : 'My household');
   const options = main.querySelector('#options');

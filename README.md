@@ -97,6 +97,18 @@ With complete electricity usage selected, open **Scenarios** and choose a positi
 
 After a change, choose **Repeat** in the ledger and adjust the dates. The app compares the last earlier window with the same label, local hours and duration. Check whether routines were comparable before drawing conclusions.
 
+## Choose and review an action
+
+Open **Actions** and select a reference month. Set your upfront budget, including £0, and choose which routines can change. Expand **Costs and effort** to edit the zero-cost assumptions. Mark completed or impractical changes, skip a category or dismiss a suggestion with a reason.
+
+- For screens, select a saved idle window and enter the expected kWh during sleep and number of comparable days. Exclude activity that simply moves to another time.
+- For heating, allow for daily hot water and cooking use. Enter heating kWh per heating degree day from a comparable, comfortable trial. Check **Overview** for weather coverage.
+- For travel, enter the distance and frequency of a return journey you could walk or cycle. The selected month needs litres and mileage for the same car.
+
+Select **Compare actions** to rank changes by estimated kg CO₂e avoided over one month like the selected month. Each alternative starts from the same record. Missing prices leave the cash saving unknown. When evidence is missing, choose **Plan measurement** for a specific check. Choose **Plan this change** to save a prediction. Set the first step, schedule, start and review dates. Quantified plans also appear in **Scenarios**.
+
+Use **Log day** to record what happened, including barriers. For screens, save a repeat measurement in **Ledger**, then select it for the day the window started. Only matching device labels, UK hours and durations count. For journeys, log trips replaced. The fuel saving remains an estimate. Select a later full month to check household usage separately. **Review action** lets you keep, adapt, stop or try another change. Preferences, schedule, log and review notes stay in this browser.
+
 ## Build and test
 
 ```sh
@@ -105,7 +117,7 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard, weather, scenario, goal, record and energy tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
+Run the dashboard, weather, scenario, goal, record, energy and action tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 

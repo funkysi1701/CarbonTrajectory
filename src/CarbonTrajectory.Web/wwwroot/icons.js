@@ -1,4 +1,5 @@
 const paths = {
+  actions: 'M4 12l5 5L20 6M20 12v8H4V4h10',
   overview: 'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
   ledger: 'M6 3h14v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3ZM3 18a3 3 0 0 1 3-3h14M8 7h7M8 11h4',
   scenarios: 'M4 5v10a4 4 0 1 0 8 0V9a4 4 0 0 1 8 0v10M1 8l3-3 3 3m10 8 3 3 3-3',

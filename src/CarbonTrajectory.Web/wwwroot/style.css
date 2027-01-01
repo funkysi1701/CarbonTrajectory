@@ -928,6 +928,76 @@ summary {
   font-weight: 600;
   margin: 0 0 18px;
 }
+#actions [hidden], .trial-form [hidden] {
+  display: none;
+}
+#actions .row {
+  flex-wrap: wrap;
+}
+#actions .card, #shortlist {
+  margin-bottom: 20px;
+  overflow-wrap: anywhere;
+}
+.routine-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 14px;
+}
+.routine h2, .impact {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.routine fieldset {
+  min-width: 0;
+  border: none;
+  padding: 0;
+  margin: 0;
+}
+.routine label, .routine small, .trial-form > *, .commitment .row, .candidate .row {
+  margin-top: 12px;
+  min-width: 0;
+}
+.routine .fields label {
+  margin: 0;
+}
+.routine details {
+  margin-top: 18px;
+}
+.candidate {
+  margin-top: 14px;
+}
+.candidate.best {
+  border-color: var(--green);
+}
+.impact {
+  flex-wrap: wrap;
+  background: #edf8f3;
+  color: #125947;
+  padding: 12px 16px;
+  border-radius: 10px;
+  margin-top: 12px;
+  gap: 6px 24px;
+}
+.impact b, .commitment > summary {
+  font-size: 18px;
+}
+.commitment h3 {
+  font-size: 15px;
+  margin: 18px 0 0;
+}
+@media (max-width: 1000px) {
+  .routine-grid {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}
+@media (max-width: 840px) {
+  nav a svg {
+    display: none;
+  }
+}
 @media (max-width: 950px) {
   .wrap {
     width: 94%;

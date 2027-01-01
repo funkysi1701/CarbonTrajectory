@@ -13,6 +13,24 @@ public class LedgerTests
     private static readonly Change Power = new("electricity", null, 0, 0, 240, "kWh");
 
     [Fact]
+    public void RanksReturnTripsAndScreenSleepIndependentlyForOneMonth()
+    {
+        var month = Statement.Calculate(new(End, Electricity: 200, Petrol: 480, Miles: 3600,
+            ElectricityPrice: .25m, PetrolPrice: 1.5m), Fixture);
+        var comparison = Comparison.Calculate([month], End, 0,
+            [new("electricity", null, 0, 0, 5, "kWh"), new("driving", null, 0, 0, 30, "miles")]);
+        Assert.Equal(1, comparison.Months);
+        var journey = comparison.Options[0];
+        Assert.Equal("driving", journey.Change.Category);
+        Assert.Equal(476, journey.After.Activities.Single(a => a.Category == "driving").Quantity);
+        Assert.Equal(9.2m, journey.ReductionKg);
+        Assert.Equal(6, journey.NetSavings);
+        var screens = comparison.Options[1];
+        Assert.Equal(1, screens.ReductionKg);
+        Assert.Equal(1.25m, screens.NetSavings);
+    }
+
+    [Fact]
     public void UsesLitresOnlyWhenBothDrivingInputsProvided()
     {
         Assert.Equal(2784, Year.Sum(s => s.Kg));
