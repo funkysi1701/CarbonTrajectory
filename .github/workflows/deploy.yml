@@ -1,0 +1,75 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-main
+  cancel-in-progress: false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: 24
+      - run: dotnet test tests/CarbonTrajectory.Core.Tests --configuration Release
+      - run: node --test tests/*.test.mjs
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.repository == 'funkysi1701/CarbonTrajectory'
+    runs-on: [self-hosted, k8s, carbontrajectory]
+    timeout-minutes: 25
+    env:
+      IMAGE: registry.funkysi1701.com/funkysi1701/carbontrajectory
+      TAG: ${{ github.sha }}-${{ github.run_attempt }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Build and push to Zot
+        run: |
+          set -euo pipefail
+          docker build --pull --label "org.opencontainers.image.revision=$GITHUB_SHA" -t "$IMAGE:$TAG" .
+          docker --config /run/zot push "$IMAGE:$TAG"
+      - name: Install kubectl
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          url=https://dl.k8s.io/release/v1.36.2/bin/linux/amd64/kubectl
+          curl -fsSL --retry 3 "$url" -o kubectl
+          curl -fsSL --retry 3 "$url.sha256" -o kubectl.sha256
+          echo "$(cat kubectl.sha256)  kubectl" | sha256sum --check
+          chmod +x kubectl
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Deploy and verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          head_sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$GITHUB_SHA" != "$head_sha" ]]; then
+            echo "Skipping superseded commit $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          overlay=k8s/overlays/main
+          sed -i "s/^    newTag: .*/    newTag: $TAG/" "$overlay/kustomization.yaml"
+          kubectl kustomize "$overlay" > "$RUNNER_TEMP/deploy.yaml"
+          grep -Fq "image: $IMAGE:$TAG" "$RUNNER_TEMP/deploy.yaml"
+          kubectl -n main apply -f "$RUNNER_TEMP/deploy.yaml"
+          kubectl -n main rollout status deployment/carbontrajectory --timeout=180s
+          curl -fsS --retry 5 --retry-all-errors --max-time 10 https://carbontrajectory.funkysi1701.com/healthz | grep -Fx Healthy
+          echo "Deployed \`$IMAGE:$TAG\` to [Carbon Trajectory](https://carbontrajectory.funkysi1701.com)." >> "$GITHUB_STEP_SUMMARY"

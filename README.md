@@ -22,7 +22,15 @@ Open [Carbon Trajectory](https://carbontrajectory.funkysi1701.com) on the LAN. T
 
 The [main overlay](k8s/overlays/main/kustomization.yaml) runs one stateless web pod on the same k3s cluster as Money. It uses the existing `main/registry-secret`, Traefik's `nginx` ingress class and the `letsencrypt-prod` issuer. The Pi-hole record points to `192.168.2.7`. Keep this hostname private.
 
-To redeploy, set a fresh image tag in the overlay's `newTag` field. Check that the `default` context points to the LAN cluster. Run these commands from the repository root in PowerShell 7.
+### Automatic deployments
+
+Each push to `main` starts [Deploy](https://github.com/funkysi1701/CarbonTrajectory/actions/workflows/deploy.yml). After the .NET and JavaScript tests pass, the dedicated cluster runner builds and pushes an image tagged with the commit SHA and run attempt. It checks that the commit is still the tip of `main`, updates the overlay in its checkout, applies it and verifies the rollout and HTTPS health endpoint. Re-run a failed workflow from GitHub Actions to retry the current commit.
+
+The runner, push-only job hook and Kubernetes permissions live in `cluster-config`. The runner uses the registry login mounted by Kubernetes and a service account scoped to the existing Deployment, Service, Ingress and NetworkPolicy. It cannot create missing resources. Keep pull request jobs on GitHub-hosted runners.
+
+### Manual deployment
+
+For initial setup or recovery, set a fresh image tag in the overlay's `newTag` field. Check that the `default` context points to the LAN cluster. Run these commands from the repository root in PowerShell 7.
 
 ```powershell
 $tag = (Select-String 'newTag: (\S+)' k8s/overlays/main/kustomization.yaml).Matches.Groups[1].Value
