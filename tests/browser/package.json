@@ -1,0 +1,11 @@
+{
+  "name": "carbon-trajectory-pilot",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "playwright": "1.65.1"
+  }
+}

@@ -10,7 +10,7 @@ Follow the [product plan](../PLAN.md#next-pilot) in the order below. Task number
 | 2 | [12 · Recommend and review an action](12-actions.md) ✓ | Choose between realistic changes to electricity, heating and travel, try one and check the result. |
 | 3 | [05 · Validate the pilot](05-pilot.md) | Demonstrate that a real household acted on the advice and could decide what to do next. |
 
-Next, [validate the pilot](05-pilot.md). Use fictional records for browser regression checks. Real-household checks remain open. See [how to choose and review an action](../README.md#choose-and-review-an-action).
+The [fictional browser checks](05-pilot.md#evidence) passed. [Real-household validation](05-pilot.md#test-one-real-decision) remains open. See [how to choose and review an action](../README.md#choose-and-review-an-action).
 
 ## Implemented foundations
 
@@ -31,6 +31,7 @@ Choose the next project using the [pilot findings](../PLAN.md#what-follows-the-p
 | [07 · Solar panels](07-solar.md) | Estimate the effects of generation, home use and exports. |
 | [08 · Food](08-food.md) | Assess whether a dietary substitution can be modelled credibly. |
 | [09 · Additional imports](09-imports.md) | Automate useful repeat measurements and fill gaps that would change a recommendation. |
+| [13 · Greener Choices](13-greener-choices.md) | Compare UK banks and energy suppliers, then decide whether to stay, ask for change or switch. |
 
 ## Before storing household records online
 

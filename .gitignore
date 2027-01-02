@@ -5,3 +5,5 @@ obj/
 *.user
 TestResults/
 .artifacts/
+tests/browser/node_modules/
+tests/browser/test-results/

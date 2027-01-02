@@ -121,6 +121,19 @@ Run the dashboard, weather, scenario, goal, record, energy and action tests with
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
+### Pilot browser checks
+
+After restoring the .NET solution, run the [five fictional household checks](tasks/05-pilot.md#suggested-browser-regression-tests) from the repository root.
+
+```sh
+cd tests/browser
+npm ci
+npx playwright install chromium --only-shell
+npm test
+```
+
+To use an installed Chrome instead, skip the browser download and set `$env:PILOT_CHANNEL = 'chrome'` in PowerShell before running `npm test`. Playwright starts and stops the Release web app on `127.0.0.1:5293`. Leave that port free. Each test gets a fresh browser context and runs at desktop and emulated phone sizes. The tests use the local ledger and simulate Octopus previews. They require no personal records or credentials.
+
 ## Try one statement
 
 Enter 200 kWh of electricity at £0.25/kWh, 500 kWh of gas at £0.06/kWh and 40 litres of petrol at £1.50/litre for a month in 2026. The statement should show £140.00 and 200.3 kg CO₂e. Entering 300 miles alongside the fuel should leave the totals unchanged.

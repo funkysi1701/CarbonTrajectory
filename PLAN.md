@@ -73,8 +73,17 @@ Test missing prices, an explicit zero, a missing month, duplicate fuel and milea
 - **Electric car versus keeping the existing car.** Compare the same annual mileage, charging costs and incremental purchase cost. Distinguish running emissions from manufacturing impacts.
 - **Solar panels.** Model generation, self-consumption, exports and installation cost. Show how assumptions affect payback.
 - **Food and other categories.** Add a dietary scenario such as halving meat consumption once there is a credible baseline and evidence for substitutions.
+- **Greener Choices.** Help households decide [which companies to use or avoid](#greener-choices) when choosing a bank or energy supplier.
 - **Wider influence.** Where a household cannot make a change directly, offer a concrete next step such as requesting an insulation assessment from a landlord or proposing a workplace travel change. Track the response separately from measured household reductions.
 - **Easier data entry.** Prioritise missing evidence that could change a decision. Keep any spending estimates clearly labelled and prevent overlap with recorded consumption.
+
+## Greener Choices
+
+“Should I stay with my provider, ask it to change or switch?” Give readers a searchable public directory they can use without an account or household records. Start with [five UK banks and five energy suppliers](tasks/13-greener-choices.md). Use comparison guides to explain the trade-offs and link to personal blog posts about investigating a choice and following it up.
+
+Each profile should explain what the company does well, where it falls short and which alternatives are worth considering. Publish the evidence, review date and criteria behind each recommendation. Show whether the company is improving separately from how it compares with its peers today.
+
+Let a household save one next step in **Actions** and review the outcome. A decision to stay, a reply from a provider or a completed switch can all be useful results. Keep these outcomes separate from the household's measured emissions and projected savings.
 
 ## Technical and identity decisions
 
