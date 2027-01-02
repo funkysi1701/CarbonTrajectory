@@ -681,6 +681,21 @@ dialog .actions {
   margin-bottom: 0;
   align-items: center;
 }
+#restore {
+  border-top: 1px solid var(--stroke);
+  margin-top: 22px;
+  padding-top: 18px;
+}
+#restore small, #backup-preview details {
+  margin-top: 8px;
+}
+#restore input[type=file] {
+  height: auto;
+}
+#backup-preview .row {
+  margin: 18px 0 0;
+  flex-wrap: wrap;
+}
 .choice {
   border-top: 1px solid var(--stroke);
   width: 100%;

@@ -112,7 +112,7 @@ export function renderReviews(root, ctx) {
     item.innerHTML = `<summary>${routines[category].title} · ${reviews.at(-1)?.decision ?? 'Review ' + pretty(reviewDate)}</summary>
       <p>${safe(step)} ${safe(schedule)}</p>
       <small>Start ${pretty(plan.startDate)} · Review ${pretty(reviewDate)} · ${option ? 'One-month prediction based on' : 'Reference month'} ${dateLabel(plan.month)}</small>
-      ${option ? prediction(action, option) : `<p>Measurement trial · no prediction. ${action.problem}
+      ${option ? prediction(action, option) : `<p>Measurement trial · no prediction. ${safe(action.problem)}
         <a class="link" href="#ledger">Check the ledger</a> and compare actions again with the new readings.</p>`}
       <small>${money(inputs.upfront)} upfront · ${money(inputs.extraMonthly)}/month · ${inputs.difficulty} effort</small>
       ${record(plan, stats)}

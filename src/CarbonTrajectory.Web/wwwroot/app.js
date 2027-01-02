@@ -5,6 +5,7 @@ import { importOctopus } from './octopus.js';
 import { readEntry, setupSources, sourceControls, sourceLabel, readingKey, factorDetails } from './records.js';
 import { renderWeather } from './weather.js';
 import { renderActions } from './action-view.js';
+import { openBackup } from './backup.js';
 import { measurements, renderEvidence, setupDeviceTrial } from './evidence.js';
 
 const main = document.querySelector('main'),
@@ -69,6 +70,9 @@ async function refresh(sample, data, date) {
   const { statements } = await calculate(data.entries);
   localStorage.setItem(key(sample), JSON.stringify(data));
   localStorage.setItem('ct.active', sample ? 'demo' : 'home');
+  showBook(sample, data, date, statements);
+}
+function showBook(sample, data, date, statements) {
   demo = sample;
   book = data;
   month = date;
@@ -239,7 +243,8 @@ document.querySelector('#profile').onclick = () =>
     'Household',
     `<p>Demo records and your own usage are kept separately in this browser. Clearing site data removes them.</p>
     <button class="choice" data-do="home">${icon('home')} My household ${!demo ? icon('check') : ''}</button>
-    <button class="choice" data-do="demo">${icon('trend')} Demo household ${demo ? icon('check') : ''}</button>`,
+    <button class="choice" data-do="demo">${icon('trend')} Demo household ${demo ? icon('check') : ''}</button>
+    <button class="choice" data-do="backup">${icon('backup')} Back up or restore</button>`,
   );
 window.addEventListener('hashchange', render);
 document.addEventListener('click', async (e) => {
@@ -248,6 +253,12 @@ document.addEventListener('click', async (e) => {
   const v = b.dataset.value;
   try {
     switch (b.dataset.do) {
+      case 'backup':
+        openBackup(dialog, modal, key(demo), demo, calculate, (data, statements) => {
+          showBook(demo, data, data.entries.at(-1)?.month ?? now, statements);
+          notice('Household backup restored');
+        });
+        break;
       case 'home':
       case 'demo': {
         const sample = b.dataset.do === 'demo',

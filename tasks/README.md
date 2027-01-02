@@ -35,4 +35,4 @@ Choose the next project using the [pilot findings](../PLAN.md#what-follows-the-p
 
 ## Before storing household records online
 
-[10 · Data portability, hosting and identity](10-hosting.md) covers export, recovery, privacy, hosting options and outstanding name checks. Local export can be tackled during the pilot. Hosting is a separate decision.
+[Local backup and restore](../README.md#back-up-or-restore-a-household) is available for the pilot. [10 · Data portability, hosting and identity](10-hosting.md) still covers hosted recovery, privacy, hosting options and outstanding name checks.

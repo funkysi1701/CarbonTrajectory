@@ -14,7 +14,15 @@ Aspire starts the web app at [localhost:5187](http://localhost:5187) and prints 
 
 The first visit opens a fictional demo household with 24 months of usage. Select **Demo household → My household** to start empty, or choose **Add usage** to enter your own records directly. **Edit usage** changes the displayed household's figures.
 
-Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost or the trusted LAN. It has no accounts, cloud sync or backups.
+Data stays in browser local storage for this site and browser profile. Clearing site data removes both households and their plans. The ASP.NET Core calculation endpoint receives the household's monthly entries and returns results without saving them. Keep the prototype on localhost or the trusted LAN. It has no accounts, cloud sync or automatic backups.
+
+## Back up or restore a household
+
+1. Select the household you want to save. Open its menu again and choose **Back up or restore → Download backup**. Store the unencrypted JSON privately. It includes personal notes, routines and household usage. Octopus credentials and browser keys stay out of the file.
+2. In the destination browser, select the matching household. Open **Back up or restore** and choose the file under **Preview a backup**. Check the counts and expand any lists of months that would be added, overwritten or removed. Download the current household first if you want to keep a copy.
+3. Tick the confirmation and choose **Restore backup**. This replaces all records, plans, measurements, weather settings and action history for that household. The other household and any remembered Octopus details stay unchanged.
+
+Preview runs locally. Confirmation sends just the monthly entries to the existing ledger endpoint for recalculation. Saved plan assumptions and original factors remain as recorded. See the [version 1 file format](tasks/10-hosting.md#backup-format).
 
 ## Local Kubernetes deployment
 
@@ -117,13 +125,13 @@ dotnet build CarbonTrajectory.slnx --no-restore
 dotnet test CarbonTrajectory.slnx --no-build
 ```
 
-Run the dashboard, weather, scenario, goal, record, energy and action tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
+Run the dashboard, weather, scenario, goal, record, energy, action and backup tests with Node.js 22.18 or later using `node --test tests/*.test.mjs`. No npm packages are required.
 
 To run the web project on its own, use `dotnet run --project src/CarbonTrajectory.Web`.
 
 ### Pilot browser checks
 
-After restoring the .NET solution, run the [five fictional household checks](tasks/05-pilot.md#suggested-browser-regression-tests) from the repository root.
+After restoring the .NET solution, run the [five fictional household checks](tasks/05-pilot.md#suggested-browser-regression-tests) and [backup checks](tests/browser/backup.spec.js) from the repository root.
 
 ```sh
 cd tests/browser
